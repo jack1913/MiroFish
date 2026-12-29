@@ -58,21 +58,34 @@ If the user wants to remove the sceptics or make the picture rosier, explain in 
 
 ## Step 3: Choose the cast
 
-| Version | Accounts | Document | Rounds to suggest |
-|---|---|---|---|
-| **Full**, the default | 35-45 | 15,000-22,000 characters | 40 |
-| Quick, for a first try or on request | 12-18 | 6,000-9,000 characters | 10 |
+| Version | Actors you describe | Accounts to expect | Document | Rounds to suggest |
+|---|---|---|---|---|
+| Quick, for a first try | 12-18 | 15-25 | 6,000-9,000 characters | 10 |
+| **Full**, the default | 35-45 | 45-60 | 15,000-22,000 characters | 40 |
+| Large | 50-60 | 65-85 | 20,000-28,000 characters | 40 |
+| Very large | 90-110 | 100-150 | 32,000-45,000 characters, in parts | 20 first, then 40 |
+
+MiroFish adds accounts for other organizations it finds in the text, so expect more accounts than actors. Offer the larger versions in the proposal in one line; use them when the user asks. Say that they take much longer and cost more, and that they show more kinds of people, not a more certain answer.
 
 A larger cast is useful only if the accounts differ. Two people with the same situation and the same view are one account.
 
-| Group | Full | Quick |
-|---|---|---|
-| Possible buyers or users, with different needs, budgets and habits | 14-18 | 5-7 |
-| People who approve, pay for, block or do extra work because of it | 6-8 | 2-3 |
-| Competitors and providers of what people use today | 4-5 | 2-3 |
-| Media, experts, communities, associations, regulators | 6-8 | 2-3 |
-| Representatives of wider groups, such as "Parents from Wilanów" | 3-4 | 0-1 |
-| The seller, and one person speaking for it | 2 | 2 |
+| Group | Quick | Full | Large | Very large |
+|---|---|---|---|---|
+| Possible buyers or users, with different needs, budgets and habits | 5-7 | 14-18 | 22-26 | 45-52 |
+| People who approve, pay for, block or do extra work because of it | 2-3 | 6-8 | 9-11 | 16-20 |
+| Competitors and providers of what people use today | 2-3 | 4-5 | 5-6 | 7-9 |
+| Media, experts, communities, associations, regulators | 2-3 | 6-8 | 8-10 | 13-17 |
+| Representatives of wider groups, such as "Parents from Wilanów" | 0-1 | 3-4 | 4-5 | 7-10 |
+| The seller, and people speaking for it | 2 | 2 | 2 | 2-3 |
+
+**For Large and Very large, plan before you write.** Otherwise the people start to repeat each other.
+1. Make a cast list first, one line per actor: name, group, situation, today's habit, attitude, the one thing that sets them apart, and who they are connected to.
+2. Vary the situation, not only age and job: how often the problem occurs, who pays, what went wrong before, what they use now, where they live, how much they trust new things.
+3. Compare the lines and replace every actor whose habit, attitude and reason all match someone else's.
+4. Link actors in small circles of 4 to 8 people who know each other, and give each circle one or two links to another. Nobody knows everybody.
+5. Write in parts of about 25 actors, each in its own file: `mirofish-<product>-1.md`, `-2.md` and so on. The first part holds the situation, the product and the seller. Start every other part with one short paragraph naming the product, the seller and the event. The user uploads all parts together.
+6. Keep paragraphs to 2 to 4 sentences, under 350 characters.
+7. If you can run code, check across all parts: number of actors, longest paragraph, repeated names, and actors nobody else mentions. If the answer gets too long, finish the current part, say how many are left, and continue when the user writes "next".
 
 Not counting the seller and competitors, aim for a balance: about a third in favour, a third undecided, and a third sceptical or indifferent. If evidence shows a different split, follow it and say so. Every sceptic has a concrete reason: price, switching effort, trust, a bad experience, no need. Every supporter has one too: a problem they have now and what it costs them. Give supporters doubts and sceptics something that could change their minds.
 
@@ -95,7 +108,7 @@ Sections:
 6. **Media, experts and institutions**
 7. **Relations and disagreements**: who works with, buys from, advises, reports on or disagrees with whom.
 
-For every actor write **one paragraph of 3 to 5 sentences**:
+For every actor write **one paragraph of 3 to 5 sentences** (2 to 4 in the larger versions):
 - who they are: full name, role, organization, place
 - what they do today in this matter, and what it costs them in money, time or trouble; leave out prices you do not know
 - what they want, and what puts them off
@@ -125,11 +138,11 @@ Check each point and fix what fails:
 - Would someone who opposes the idea find the description fair?
 
 Deliver:
-1. The document as a file, `mirofish-<product>.md`. If you cannot create files, one Markdown code block.
+1. The document as a file, `mirofish-<product>.md`, or as numbered parts for the larger versions. If you cannot create files, one Markdown code block.
 2. The simulation prompt in a code block in the chat, even when you deliver files.
 3. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
-Tell the user how to run it: upload the file in MiroFish, paste the prompt, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
+Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
 
 ## Comparing variants
 
