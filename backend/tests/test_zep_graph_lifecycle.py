@@ -141,9 +141,10 @@ def test_repeated_build_request_reuses_the_existing_task(monkeypatch):
     assert body["data"]["graph_id"] == "graph-1"
 
 
-def test_stale_build_after_restart_is_recoverable_instead_of_reused(monkeypatch):
+def test_build_interrupted_by_a_restart_is_deleted_and_started_again(monkeypatch):
     project = _project(ProjectStatus.GRAPH_BUILDING)
-    saved = []
+    deleted = []
+    started = []
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -151,13 +152,24 @@ def test_stale_build_after_restart_is_recoverable_instead_of_reused(monkeypatch)
     )
     monkeypatch.setattr(
         graph_api.ProjectManager,
-        "save_project",
-        classmethod(lambda _cls, value: saved.append(value.status)),
+        "get_extracted_text",
+        classmethod(lambda _cls, _project_id: "text"),
     )
+    monkeypatch.setattr(
+        graph_api.ProjectManager, "save_project", classmethod(lambda _cls, _p: None)
+    )
+    monkeypatch.setattr(graph_api, "_delete_graph_if_present", deleted.append)
     monkeypatch.setattr(
         graph_api,
         "TaskManager",
-        lambda: SimpleNamespace(get_task=lambda _task_id: None),
+        lambda: SimpleNamespace(
+            get_task=lambda _task_id: None, create_task=lambda _name: "task-2"
+        ),
+    )
+    monkeypatch.setattr(
+        graph_api.threading,
+        "Thread",
+        lambda **_kwargs: SimpleNamespace(start=lambda: started.append(True)),
     )
 
     app = Flask(__name__)
@@ -168,10 +180,12 @@ def test_stale_build_after_restart_is_recoverable_instead_of_reused(monkeypatch)
     ):
         body, status = _json_result(graph_api.build_graph())
 
-    assert status == 409
-    assert body["recoverable"] is True
-    assert project.status == ProjectStatus.FAILED
-    assert saved == [ProjectStatus.FAILED]
+    assert status == 200
+    assert body["data"]["task_id"] == "task-2"
+    assert deleted == ["graph-1"]
+    assert started == [True]
+    assert project.status == ProjectStatus.GRAPH_BUILDING
+    assert project.graph_build_task_id == "task-2"
 
 
 def test_project_delete_removes_graph_before_local_files(monkeypatch):

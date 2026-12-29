@@ -32,8 +32,7 @@ On a fork, enable Actions first: GitHub → **Actions** → enable workflows.
 
 The package starts out private. Either make it public (GitHub → your profile →
 **Packages** → `mirofish` → **Package settings**), or give the Railway service
-registry credentials: your GitHub username and a **classic** token with
-`read:packages`. Railway deploys private images on the Pro plan only.
+registry credentials: a **classic** GitHub token with `read:packages`. Railway deploys private images on the Pro plan only.
 
 ## 2. Create the service
 
@@ -49,7 +48,7 @@ registry credentials: your GitHub username and a **classic** token with
 | Replicas | `1` | Running simulations live in one process, and Railway does not allow replicas with a volume |
 | Serverless | Off | A sleeping service stops its simulation |
 | Restart policy | On failure | |
-| Draining time | `30` seconds | Time to save and close the database |
+| Draining time | `30` seconds | Time to stop a simulation and close the database |
 
 ## 3. Domain
 
@@ -142,11 +141,15 @@ short downtime on every deploy.
 default for this kind of service.
 
 **Interrupted work.** A graph build or simulation cut off by a redeploy does not
-resume. Start it again; finished graphs and reports are not affected.
+resume. Start it again; finished graphs and reports are not affected. Stop a running
+simulation before you redeploy: activities still waiting to be written to the graph
+when the draining time ends are lost.
 
-**Error 524.** Cloudflare gives up on a request after 125 seconds. Long jobs run in
-the background and are not affected. Interviewing many agents at once is a single
-request, so ask fewer at a time.
+**Error 524.** Cloudflare gives up on a request after 125 seconds. Graph builds,
+simulations and reports run in the background and are not affected. Reading the
+uploaded documents, report chat and interviews are single requests: use smaller
+documents, or interview fewer agents at a time. Stopping a simulation answers within
+about two minutes and then finishes in the background.
 
 ## Running the same container locally
 

@@ -1,3 +1,5 @@
+import json
+import os
 import threading
 
 import pytest
@@ -5,6 +7,7 @@ from graphiti_core.errors import GroupIdValidationError
 from graphiti_core.llm_client.anthropic_client import AnthropicClient
 from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
 
+from app.services.ontology_generator import _to_pascal_case
 from app.utils import graph_store as graph_store_module
 from app.utils.graph_store import GraphNotFoundError, GraphStore
 from graph_fakes import HashEmbedder, ScriptedLLM
@@ -227,3 +230,60 @@ def test_extraction_model_follows_the_provider(
 
     assert isinstance(client, client_type)
     assert selected == model
+
+
+def test_automatic_saves_are_off_so_explicit_saves_cannot_collide(store):
+    store.set_ontology("saves", ONTOLOGY)
+    store.get_nodes("saves")
+
+    assert store._db.client._sync_client.config_get("save") == {"save": ""}
+
+
+def test_failed_index_build_is_retried(store, monkeypatch):
+    store.set_ontology("indices", ONTOLOGY)
+    build = graph_store_module.FalkorDriver.build_indices_and_constraints
+
+    async def fail(_self, *_args, **_kwargs):
+        raise ConnectionError("transient")
+
+    monkeypatch.setattr(
+        graph_store_module.FalkorDriver, "build_indices_and_constraints", fail
+    )
+    with pytest.raises(ConnectionError):
+        store.get_nodes("indices")
+
+    monkeypatch.setattr(
+        graph_store_module.FalkorDriver, "build_indices_and_constraints", build
+    )
+    assert store.get_nodes("indices") == []
+
+
+def test_registration_of_a_dead_server_is_discarded(tmp_path):
+    settings = tmp_path / "graphs.db.settings"
+    pidfile = tmp_path / "redis.pid"
+    # A living process has the ID the dead server had.
+    pidfile.write_text(str(os.getpid()))
+    settings.write_text(json.dumps({
+        "pidfile": str(pidfile),
+        "unixsocket": str(tmp_path / "gone.socket"),
+        "dbdir": str(tmp_path),
+        "dbfilename": "graphs.db",
+    }))
+    store = open_store(tmp_path)
+    try:
+        store.set_ontology("g1", ONTOLOGY)
+        assert store.get_nodes("g1") == []
+    finally:
+        store.close()
+
+
+@pytest.mark.parametrize("name", ["_hidden", "__", "model_config", "model_dump", "copy"])
+def test_unusual_attribute_names_are_accepted(name):
+    arguments = graph_store_module._ontology_arguments(
+        {"entity_types": [{"name": "Person", "attributes": [name]}]}
+    )
+    assert len(arguments["entity_types"]["Person"].model_fields) == 1
+
+
+def test_entity_type_names_never_start_with_a_digit():
+    assert _to_pascal_case("5g provider") == "Type5gProvider"

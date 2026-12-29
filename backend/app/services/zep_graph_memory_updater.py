@@ -11,7 +11,7 @@ from datetime import datetime
 from queue import Queue, Empty
 
 from ..utils.graph_store import (
-    GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS,
+    GRAPH_INGESTION_STALL_TIMEOUT_SECONDS,
     get_graph_store,
 )
 from ..utils.logger import get_logger
@@ -239,25 +239,20 @@ class ZepGraphMemoryUpdater:
     
     def stop(self):
         """Drain the worker and flush tail events into the graph."""
-        deadline = time.time() + GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS
         # Serialize the accepting->closed transition with add_activity's
         # check+enqueue operation. This closes the small race where a producer
         # could enqueue after both the worker and final flush had exited.
         with self._acceptance_lock:
             self._running = False
 
-        if self._worker_thread and self._worker_thread.is_alive():
-            join_timeout = max(0.0, deadline - time.time())
-            self._worker_thread.join(timeout=join_timeout)
-            if self._worker_thread.is_alive():
-                raise TimeoutError(
-                    f"Graph updater worker did not stop within {join_timeout:.0f}s"
-                )
+        self._join_worker()
 
         # The worker has drained the queue. Only now is it safe to flush
         # buffers; doing this before join loses an item already dequeued by the
         # worker but not yet buffered.
-        self._flush_remaining(deadline=deadline)
+        self._flush_remaining(
+            deadline=time.time() + GRAPH_INGESTION_STALL_TIMEOUT_SECONDS
+        )
 
         if self._failed_batches:
             raise RuntimeError(
@@ -272,6 +267,19 @@ class ZepGraphMemoryUpdater:
                    f"failed={self._failed_count}, "
                    f"skipped={self._skipped_count}")
     
+    def _join_worker(self) -> None:
+        """Wait for the worker as long as it keeps finishing batches."""
+        worker = self._worker_thread
+        finished = -1
+        while worker and worker.is_alive():
+            if finished == self._total_sent + self._failed_count:
+                raise TimeoutError(
+                    "Graph updater made no progress for "
+                    f"{GRAPH_INGESTION_STALL_TIMEOUT_SECONDS}s"
+                )
+            finished = self._total_sent + self._failed_count
+            worker.join(timeout=GRAPH_INGESTION_STALL_TIMEOUT_SECONDS)
+
     def add_activity(self, activity: AgentActivity):
         """
         添加一个agent活动到队列

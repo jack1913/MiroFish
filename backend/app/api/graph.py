@@ -526,17 +526,9 @@ def _build_graph_impl():
                     }
                 })
 
-            # The process that was building this graph is gone.
+            # The process that was building this graph is gone. Treat it as a
+            # failed build, which is deleted and built again below.
             project.status = ProjectStatus.FAILED
-            project.error = "Graph build was interrupted; start it again"
-            ProjectManager.save_project(project)
-            if not force:
-                return jsonify({
-                    "success": False,
-                    "error": project.error,
-                    "task_id": project.graph_build_task_id,
-                    "recoverable": True,
-                }), 409
 
         if project.status == ProjectStatus.GRAPH_COMPLETED and not force:
             return jsonify({

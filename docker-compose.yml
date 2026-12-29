@@ -9,6 +9,7 @@ services:
     ports:
       - "3000:3000"
     restart: unless-stopped
+    stop_grace_period: 30s
     volumes:
       # 项目、模拟、报告和知识图谱都保存在这里
       - ./backend/uploads:/app/backend/uploads

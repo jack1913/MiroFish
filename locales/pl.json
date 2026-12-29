@@ -359,6 +359,7 @@
     "invalidPlatform": "Nieprawidłowy typ platformy: {platform}. Dostępne: twitter/reddit/parallel",
     "simRunningForceHint": "Symulacja jest w toku. Najpierw zatrzymaj ją przez /stop albo użyj force=true, aby uruchomić ją od nowa.",
     "simNotReady": "Symulacja nie jest gotowa. Obecny stan: {status}. Najpierw wywołaj /prepare.",
+    "simStopPending": "Zatrzymywanie nadal trwa: ostatnie działania są zapisywane w grafie. Stan zmieni się po zakończeniu.",
     "graphIdRequiredForMemory": "Aktualizacja pamięci grafu wymaga poprawnego graph_id. Upewnij się, że graf został zbudowany.",
     "dbNotExist": "Baza danych nie istnieje. Możliwe, że symulacja nie została jeszcze uruchomiona.",
     "requireMessage": "Podaj wiadomość",

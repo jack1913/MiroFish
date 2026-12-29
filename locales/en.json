@@ -359,6 +359,7 @@
     "invalidPlatform": "Invalid platform type: {platform}. Options: twitter/reddit/parallel",
     "simRunningForceHint": "Simulation is running. Stop it first via /stop, or use force=true to restart.",
     "simNotReady": "Simulation not ready. Current status: {status}. Please call /prepare first.",
+    "simStopPending": "Still stopping: the last activities are being written to the graph. The status will update when this is done.",
     "graphIdRequiredForMemory": "Graph memory update requires a valid graph_id. Ensure the graph is built.",
     "dbNotExist": "Database does not exist. The simulation may not have run yet.",
     "requireMessage": "Please provide a message",

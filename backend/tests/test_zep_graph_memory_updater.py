@@ -186,3 +186,28 @@ def test_flush_deadline_keeps_unattempted_platform_for_a_safe_retry(monkeypatch)
     updater._flush_remaining(deadline=1.0)
     assert updater._platform_buffers["reddit"] == []
     assert len(writes) == 2
+
+
+def test_stop_waits_while_batches_finish_and_fails_when_they_do_not(monkeypatch):
+    monkeypatch.setattr(updater_module, "GRAPH_INGESTION_STALL_TIMEOUT_SECONDS", 0.3)
+    release = threading.Event()
+
+    def add(*_args, **_kwargs):
+        # Each batch is faster than the limit, all together are slower.
+        release.wait(0.15)
+
+    updater = _updater(monkeypatch, add)
+    updater.BATCH_SIZE = 1
+    updater.start()
+    for index in range(4):
+        updater.add_activity(_activity(index))
+    updater.stop()
+    assert updater.get_stats()["items_sent"] == 4
+
+    stuck = _updater(monkeypatch, lambda *_args, **_kwargs: release.wait(5))
+    stuck.BATCH_SIZE = 1
+    stuck.start()
+    stuck.add_activity(_activity())
+    with pytest.raises(TimeoutError, match="no progress"):
+        stuck.stop()
+    release.set()

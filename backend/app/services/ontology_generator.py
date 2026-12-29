@@ -29,7 +29,10 @@ def _to_pascal_case(name: str) -> str:
         words.extend(re.sub(r'([a-z])([A-Z])', r'\1_\2', part).split('_'))
     # 每个词首字母大写，过滤空串
     result = ''.join(word.capitalize() for word in words if word)
-    return result if result else 'Unknown'
+    if not result:
+        return 'Unknown'
+    # 图数据库的标签不能以数字开头
+    return f'Type{result}' if result[0].isdigit() else result
 
 
 def _to_upper_snake_case(name: str) -> str:

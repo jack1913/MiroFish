@@ -1640,7 +1640,10 @@ def start_simulation():
                                 f"finalizes safely: {error}"
                             ),
                         }), 409
-                    if stopped.runner_status != RunnerStatus.STOPPED:
+                    if stopped.runner_status not in {
+                        RunnerStatus.STOPPED,
+                        RunnerStatus.COMPLETED,
+                    }:
                         return jsonify({
                             "success": False,
                             "error": "Previous simulation did not reach STOPPED",
@@ -1817,12 +1820,8 @@ def stop_simulation():
         manager = SimulationManager()
         state = manager.get_simulation(simulation_id)
         if state:
-            state.status = (
-                SimulationStatus.COMPLETED
-                if run_state.runner_status == RunnerStatus.COMPLETED
-                else SimulationStatus.STOPPED
-            )
-            state.error = None
+            state.status = SimulationStatus(run_state.runner_status.value)
+            state.error = run_state.error
             manager._save_simulation_state(state)
         
         return jsonify({

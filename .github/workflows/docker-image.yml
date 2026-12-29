@@ -42,6 +42,8 @@ jobs:
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/${{ github.repository_owner }}/mirofish
+          # Otherwise a pushed git tag would move `latest` as well.
+          flavor: latest=false
           tags: |
             type=ref,event=tag
             type=sha

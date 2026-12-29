@@ -364,6 +364,13 @@ const pollTaskStatus = async (taskId) => {
       }
     }
   } catch (e) {
+    if (e.response?.status === 404) {
+      // Tasks do not survive a server restart: the build was interrupted.
+      stopPolling()
+      addLog('Graph build was interrupted. Starting it again...')
+      await startBuildGraph()
+      return
+    }
     console.error(e)
   }
 }

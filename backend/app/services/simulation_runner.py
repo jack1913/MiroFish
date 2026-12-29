@@ -20,8 +20,7 @@ from queue import Queue
 
 from ..config import Config
 from ..utils.logger import get_logger
-from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale
-from ..utils.graph_store import GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS
+from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale, t
 from .zep_graph_memory_updater import ZepGraphMemoryManager
 from .simulation_ipc import SimulationIPCClient, CommandType, IPCResponse
 
@@ -44,6 +43,13 @@ class RunnerStatus(str, Enum):
     STOPPED = "stopped"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+# A stop request waits this long, at most twice, before it reports that stopping
+# continues in the background. Cloudflare gives up on a request after 125 seconds.
+STOP_REQUEST_TIMEOUT_SECONDS = 45
+# On shutdown the platform kills the process after its own grace period anyway.
+SHUTDOWN_TIMEOUT_SECONDS = 600
 
 
 class SimulationStopPending(TimeoutError):
@@ -498,6 +504,14 @@ class SimulationRunner:
                 )
             raise ValueError(state.error)
         
+        # 日志以追加方式写入：从当前末尾开始读，避免把上一次运行的
+        # simulation_end 当成这一次的
+        log_positions = {
+            name: os.path.getsize(path) if os.path.exists(path) else 0
+            for name in ("twitter", "reddit")
+            for path in [os.path.join(sim_dir, name, "actions.jsonl")]
+        }
+        
         # 创建动作队列
         action_queue = Queue()
         cls._action_queues[simulation_id] = action_queue
@@ -552,7 +566,7 @@ class SimulationRunner:
 
             monitor_thread = threading.Thread(
                 target=cls._monitor_simulation,
-                args=(simulation_id, current_locale),
+                args=(simulation_id, current_locale, log_positions),
                 daemon=True
             )
 
@@ -616,7 +630,12 @@ class SimulationRunner:
         return state
     
     @classmethod
-    def _monitor_simulation(cls, simulation_id: str, locale: str = DEFAULT_LOCALE):
+    def _monitor_simulation(
+        cls,
+        simulation_id: str,
+        locale: str = DEFAULT_LOCALE,
+        log_positions: Dict[str, int] | None = None,
+    ):
         """监控模拟进程，解析动作日志"""
         set_locale(locale)
         sim_dir = os.path.join(cls.RUN_STATE_DIR, simulation_id)
@@ -631,8 +650,9 @@ class SimulationRunner:
         if not process or not state:
             return
         
-        twitter_position = 0
-        reddit_position = 0
+        log_positions = log_positions or {}
+        twitter_position = log_positions.get("twitter", 0)
+        reddit_position = log_positions.get("reddit", 0)
         
         monitor_error: Exception | None = None
         exit_code: int | None = None
@@ -809,31 +829,37 @@ class SimulationRunner:
                 )
 
     @classmethod
-    def close_idle_environment(cls, simulation_id: str) -> bool:
-        """Close the interview environment left running by a completed simulation.
+    def close_idle_environment(cls, simulation_id: str) -> None:
+        """Close what a finished simulation left running, if anything.
 
-        Returns True when there was one. The COMPLETED result is kept.
+        That is the environment kept alive for interviews and the monitor thread
+        watching it. The published result is kept. The monitor must be gone before
+        a new run starts, or it would finalize that run.
         """
         state = cls.get_run_state(simulation_id)
-        process = cls._processes.get(simulation_id)
         if (
             state is None
-            or state.runner_status != RunnerStatus.COMPLETED
-            or process is None
-            or process.poll() is not None
+            or state.runner_status not in {
+                RunnerStatus.COMPLETED,
+                RunnerStatus.STOPPED,
+                RunnerStatus.FAILED,
+            }
+            # stop_simulation retries an unfinished graph write itself.
+            or ZepGraphMemoryManager.get_updater(simulation_id) is not None
         ):
-            return False
+            return
 
+        process = cls._processes.get(simulation_id)
+        if process is not None and process.poll() is None:
+            try:
+                cls._terminate_process(process, simulation_id)
+            except ProcessLookupError:
+                pass
         monitor = cls._monitor_threads.get(simulation_id)
-        try:
-            cls._terminate_process(process, simulation_id)
-        except ProcessLookupError:
-            pass
         if monitor is not None and monitor is not threading.current_thread():
             monitor.join(timeout=30)
             if monitor.is_alive():
                 raise RuntimeError(f"模拟环境未能关闭: {simulation_id}")
-        return True
 
     @classmethod
     def _read_action_log(
@@ -1034,58 +1060,88 @@ class SimulationRunner:
                 process.wait(timeout=5)
     
     @classmethod
-    def stop_simulation(cls, simulation_id: str) -> SimulationRunState:
-        """停止模拟"""
-        if cls.close_idle_environment(simulation_id):
-            return cls.get_run_state(simulation_id)
+    def _request_stop(cls, simulation_id: str, state: SimulationRunState) -> bool:
+        """Mark the run as stopping and end its process, under the finalization lock.
 
-        with cls._finalization_lock(simulation_id):
+        Returns True when this retries an earlier, unfinished graph write.
+        """
+        pending_updater = ZepGraphMemoryManager.get_updater(simulation_id)
+        monitor = cls._monitor_threads.get(simulation_id)
+        # While STOPPING with a live monitor, that monitor is doing the work.
+        retrying_finalization = pending_updater is not None and (
+            state.runner_status == RunnerStatus.FAILED
+            or (
+                state.runner_status == RunnerStatus.STOPPING
+                and not (monitor is not None and monitor.is_alive())
+            )
+        )
+        if (
+            state.runner_status not in [
+                RunnerStatus.STARTING,
+                RunnerStatus.RUNNING,
+                RunnerStatus.PAUSED,
+                RunnerStatus.STOPPING,
+            ]
+            and not retrying_finalization
+        ):
+            raise ValueError(
+                f"模拟未在运行: {simulation_id}, status={state.runner_status}"
+            )
+
+        state.runner_status = RunnerStatus.STOPPING
+        cls._manual_stop_requests.add(simulation_id)
+        cls._save_run_state(state)
+        cls._sync_simulation_status(simulation_id, RunnerStatus.STOPPING)
+
+        # 终止进程
+        process = cls._processes.get(simulation_id)
+        if process and process.poll() is None:
+            try:
+                cls._terminate_process(process, simulation_id)
+            except ProcessLookupError:
+                pass
+            except Exception as e:
+                logger.error(f"终止进程组失败: {simulation_id}, error={e}")
+                try:
+                    process.terminate()
+                    process.wait(timeout=5)
+                except Exception:
+                    process.kill()
+        return retrying_finalization
+
+    @classmethod
+    def stop_simulation(
+        cls,
+        simulation_id: str,
+        timeout: float = STOP_REQUEST_TIMEOUT_SECONDS,
+    ) -> SimulationRunState:
+        """停止模拟
+
+        Raises SimulationStopPending when activities are still being written to
+        the graph after ``timeout`` seconds; the monitor then finishes the job.
+        """
+        lock = cls._finalization_lock(simulation_id)
+        if not lock.acquire(timeout=timeout):
+            raise SimulationStopPending(t("api.simStopPending"))
+        try:
             state = cls.get_run_state(simulation_id)
             if not state:
                 raise ValueError(f"模拟不存在: {simulation_id}")
-            if state.runner_status == RunnerStatus.STOPPED:
-                return state
-
-            pending_updater = ZepGraphMemoryManager.get_updater(simulation_id)
-            retrying_finalization = (
-                pending_updater is not None
-                and state.runner_status in {
-                    RunnerStatus.STOPPING,
-                    RunnerStatus.FAILED,
-                }
+            finished = state.runner_status in {
+                RunnerStatus.COMPLETED,
+                RunnerStatus.STOPPED,
+            } or (
+                state.runner_status == RunnerStatus.FAILED
+                and ZepGraphMemoryManager.get_updater(simulation_id) is None
             )
-            if (
-                state.runner_status not in [
-                    RunnerStatus.STARTING,
-                    RunnerStatus.RUNNING,
-                    RunnerStatus.PAUSED,
-                    RunnerStatus.STOPPING,
-                ]
-                and not retrying_finalization
-            ):
-                raise ValueError(
-                    f"模拟未在运行: {simulation_id}, status={state.runner_status}"
-                )
+            if not finished:
+                retrying_finalization = cls._request_stop(simulation_id, state)
+        finally:
+            lock.release()
 
-            state.runner_status = RunnerStatus.STOPPING
-            cls._manual_stop_requests.add(simulation_id)
-            cls._save_run_state(state)
-            cls._sync_simulation_status(simulation_id, RunnerStatus.STOPPING)
-
-            # 终止进程
-            process = cls._processes.get(simulation_id)
-            if process and process.poll() is None:
-                try:
-                    cls._terminate_process(process, simulation_id)
-                except ProcessLookupError:
-                    pass
-                except Exception as e:
-                    logger.error(f"终止进程组失败: {simulation_id}, error={e}")
-                    try:
-                        process.terminate()
-                        process.wait(timeout=5)
-                    except Exception:
-                        process.kill()
+        if finished:
+            cls.close_idle_environment(simulation_id)
+            return state
 
         # Let the monitor consume the final action-log tail and own the single
         # updater drain. It will publish STOPPED (rather than COMPLETED) because
@@ -1098,16 +1154,12 @@ class SimulationRunner:
             and monitor is not threading.current_thread()
             and monitor.is_alive()
         ):
-            wait_timeout = GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS + 60
-            monitor.join(timeout=wait_timeout)
+            monitor.join(timeout=timeout)
             if monitor.is_alive():
-                # The monitor still owns finalization and may be inside one
-                # bounded HTTP request. Do not block on or overwrite its lock;
-                # leave the observable state as STOPPING and let polling expose
-                # the eventual STOPPED/FAILED result.
-                raise SimulationStopPending(
-                    f"模拟仍在停止中，图谱写入未在 {wait_timeout:.0f}s 内完成"
-                )
+                # The monitor still owns finalization. Do not block on or
+                # overwrite its lock; leave the observable state as STOPPING and
+                # let polling expose the eventual STOPPED/FAILED result.
+                raise SimulationStopPending(t("api.simStopPending"))
         else:
             # Restart recovery or tests may have no monitor thread. Complete
             # the same barrier synchronously in this request.
@@ -1585,7 +1637,9 @@ class SimulationRunner:
                     }
                 )
                 if needs_finalization:
-                    cls.stop_simulation(simulation_id)
+                    cls.stop_simulation(
+                        simulation_id, timeout=SHUTDOWN_TIMEOUT_SECONDS
+                    )
 
                 # A recovery path without a monitor does not run the monitor's
                 # resource cleanup block. Release only successfully stopped

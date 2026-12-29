@@ -10,6 +10,7 @@ import asyncio
 import atexit
 import json
 import os
+import socket
 import threading
 import time
 from collections.abc import Callable, Coroutine
@@ -59,9 +60,9 @@ logger = get_logger("mirofish.graph_store")
 
 T = TypeVar("T")
 
-# Extraction calls the LLM for every text, so draining a simulation can take
-# much longer than one request.
-GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS = 3600
+# How long a simulation's remaining activity may make no progress on its way into
+# the graph. One batch takes several LLM calls, and a long backlog many batches.
+GRAPH_INGESTION_STALL_TIMEOUT_SECONDS = 900
 # Texts extracted together. Larger batches are faster but report progress less
 # often.
 INGESTION_BATCH_SIZE = 10
@@ -184,8 +185,11 @@ def _build_llm() -> tuple[GraphLLMClient, str]:
 def _type_model(name: str, definition: dict[str, Any]) -> type[BaseModel]:
     fields: dict[str, Any] = {}
     for attribute in normalize_ontology_attributes(definition.get("attributes", [])):
-        field_name = attribute["name"]
-        if field_name.lower() in _RESERVED_ATTRIBUTES:
+        # Pydantic rejects leading underscores and names of its own methods.
+        field_name = attribute["name"].strip().lstrip("_") or "value"
+        if field_name.lower() in _RESERVED_ATTRIBUTES or hasattr(
+            BaseModel, field_name
+        ):
             field_name = f"entity_{field_name}"
         fields[field_name] = (
             Optional[str],
@@ -272,8 +276,32 @@ class GraphStore:
         if self._db is None:
             from redislite.async_falkordb_client import AsyncFalkorDB
 
-            self._db = AsyncFalkorDB(dbfilename=str(self._data_dir / "graphs.db"))
+            path = self._data_dir / "graphs.db"
+            self._discard_stale_server(Path(f"{path}.settings"))
+            # Every write is followed by an explicit SAVE, which fails while an
+            # automatic background save is running. So turn those off.
+            self._db = AsyncFalkorDB(
+                dbfilename=str(path), serverconfig={"save": '""'}
+            )
         return self._db
+
+    @staticmethod
+    def _discard_stale_server(settings_path: Path) -> None:
+        """Forget a server that did not survive a killed process.
+
+        The library recognizes its running server by process ID alone. After a
+        crash another process can have that ID, and then nothing would answer.
+        """
+        if not settings_path.exists():
+            return
+        socket_path = json.loads(settings_path.read_text()).get("unixsocket") or ""
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
+            connection.settimeout(5)
+            try:
+                connection.connect(socket_path)
+            except OSError:
+                logger.warning("Discarding a stale graph database registration")
+                settings_path.unlink()
 
     async def _graph(self, graph_id: str) -> Graphiti:
         # Graphiti rebinds a shared driver when the graph changes, so each graph
@@ -293,7 +321,13 @@ class GraphStore:
         # The driver starts building its indices when it is created.
         init_task = graph.driver._init_task
         if init_task is not None:
-            await init_task
+            try:
+                await init_task
+            except Exception:
+                # Build the indices again on the next call.
+                if self._graphs.get(graph_id) is graph:
+                    del self._graphs[graph_id]
+                raise
         return graph
 
     # ----- graphs -----
