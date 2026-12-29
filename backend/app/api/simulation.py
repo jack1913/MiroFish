@@ -1652,6 +1652,8 @@ def start_simulation():
                             "error": "Previous simulation did not reach STOPPED",
                         }), 409
 
+                SimulationRunner.close_idle_environment(simulation_id)
+
                 # 如果是强制模式，清理运行日志
                 if force:
                     logger.info(f"强制模式：清理模拟日志 {simulation_id}")
@@ -1821,7 +1823,11 @@ def stop_simulation():
         manager = SimulationManager()
         state = manager.get_simulation(simulation_id)
         if state:
-            state.status = SimulationStatus.STOPPED
+            state.status = (
+                SimulationStatus.COMPLETED
+                if run_state.runner_status == RunnerStatus.COMPLETED
+                else SimulationStatus.STOPPED
+            )
             state.error = None
             manager._save_simulation_state(state)
         
