@@ -15,7 +15,7 @@ from ..utils.graph_store import (
     get_graph_store,
 )
 from ..utils.logger import get_logger
-from ..utils.locale import get_locale, set_locale
+from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale
 
 logger = get_logger('mirofish.zep_graph_memory_updater')
 
@@ -64,142 +64,75 @@ class AgentActivity:
             f"{self.agent_name}: {description}"
         )
     
+    def _arg(self, *names: str) -> str:
+        """第一个非空的参数值"""
+        return next((str(v) for n in names if (v := self.action_args.get(n))), "")
+
+    @staticmethod
+    def _item(kind: str, author: str, content: str) -> str:
+        """例如: Anna's post: "..." """
+        text = f"{author}'s {kind}" if author else f"a {kind}"
+        return f'{text}: "{content}"' if content else text
+
+    def _post(self) -> str:
+        return self._item(
+            "post", self._arg("post_author_name"), self._arg("post_content")
+        )
+
+    def _original_post(self) -> str:
+        return self._item(
+            "post", self._arg("original_author_name"), self._arg("original_content")
+        )
+
+    def _comment(self) -> str:
+        return self._item(
+            "comment", self._arg("comment_author_name"), self._arg("comment_content")
+        )
+
     def _describe_create_post(self) -> str:
-        content = self.action_args.get("content", "")
-        if content:
-            return f"发布了一条帖子：「{content}」"
-        return "发布了一条帖子"
-    
+        return "published " + self._item("post", "", self._arg("content"))
+
     def _describe_like_post(self) -> str:
-        """点赞帖子 - 包含帖子原文和作者信息"""
-        post_content = self.action_args.get("post_content", "")
-        post_author = self.action_args.get("post_author_name", "")
-        
-        if post_content and post_author:
-            return f"点赞了{post_author}的帖子：「{post_content}」"
-        elif post_content:
-            return f"点赞了一条帖子：「{post_content}」"
-        elif post_author:
-            return f"点赞了{post_author}的一条帖子"
-        return "点赞了一条帖子"
-    
+        return f"liked {self._post()}"
+
     def _describe_dislike_post(self) -> str:
-        """踩帖子 - 包含帖子原文和作者信息"""
-        post_content = self.action_args.get("post_content", "")
-        post_author = self.action_args.get("post_author_name", "")
-        
-        if post_content and post_author:
-            return f"踩了{post_author}的帖子：「{post_content}」"
-        elif post_content:
-            return f"踩了一条帖子：「{post_content}」"
-        elif post_author:
-            return f"踩了{post_author}的一条帖子"
-        return "踩了一条帖子"
-    
+        return f"disliked {self._post()}"
+
     def _describe_repost(self) -> str:
-        """转发帖子 - 包含原帖内容和作者信息"""
-        original_content = self.action_args.get("original_content", "")
-        original_author = self.action_args.get("original_author_name", "")
-        
-        if original_content and original_author:
-            return f"转发了{original_author}的帖子：「{original_content}」"
-        elif original_content:
-            return f"转发了一条帖子：「{original_content}」"
-        elif original_author:
-            return f"转发了{original_author}的一条帖子"
-        return "转发了一条帖子"
-    
+        return f"reposted {self._original_post()}"
+
     def _describe_quote_post(self) -> str:
-        """引用帖子 - 包含原帖内容、作者信息和引用评论"""
-        original_content = self.action_args.get("original_content", "")
-        original_author = self.action_args.get("original_author_name", "")
-        quote_content = self.action_args.get("quote_content", "") or self.action_args.get("content", "")
-        
-        base = ""
-        if original_content and original_author:
-            base = f"引用了{original_author}的帖子「{original_content}」"
-        elif original_content:
-            base = f"引用了一条帖子「{original_content}」"
-        elif original_author:
-            base = f"引用了{original_author}的一条帖子"
-        else:
-            base = "引用了一条帖子"
-        
-        if quote_content:
-            base += f"，并评论道：「{quote_content}」"
-        return base
-    
+        comment = self._arg("quote_content", "content")
+        text = f"quoted {self._original_post()}"
+        return f'{text} and added: "{comment}"' if comment else text
+
     def _describe_follow(self) -> str:
-        """关注用户 - 包含被关注用户的名称"""
-        target_user_name = self.action_args.get("target_user_name", "")
-        
-        if target_user_name:
-            return f"关注了用户「{target_user_name}」"
-        return "关注了一个用户"
-    
+        return f"followed {self._arg('target_user_name') or 'a user'}"
+
     def _describe_create_comment(self) -> str:
-        """发表评论 - 包含评论内容和所评论的帖子信息"""
-        content = self.action_args.get("content", "")
-        post_content = self.action_args.get("post_content", "")
-        post_author = self.action_args.get("post_author_name", "")
-        
-        if content:
-            if post_content and post_author:
-                return f"在{post_author}的帖子「{post_content}」下评论道：「{content}」"
-            elif post_content:
-                return f"在帖子「{post_content}」下评论道：「{content}」"
-            elif post_author:
-                return f"在{post_author}的帖子下评论道：「{content}」"
-            return f"评论道：「{content}」"
-        return "发表了评论"
-    
+        comment = self._arg("content")
+        text = f"commented on {self._post()}"
+        return f'{text}. The comment: "{comment}"' if comment else text
+
     def _describe_like_comment(self) -> str:
-        """点赞评论 - 包含评论内容和作者信息"""
-        comment_content = self.action_args.get("comment_content", "")
-        comment_author = self.action_args.get("comment_author_name", "")
-        
-        if comment_content and comment_author:
-            return f"点赞了{comment_author}的评论：「{comment_content}」"
-        elif comment_content:
-            return f"点赞了一条评论：「{comment_content}」"
-        elif comment_author:
-            return f"点赞了{comment_author}的一条评论"
-        return "点赞了一条评论"
-    
+        return f"liked {self._comment()}"
+
     def _describe_dislike_comment(self) -> str:
-        """踩评论 - 包含评论内容和作者信息"""
-        comment_content = self.action_args.get("comment_content", "")
-        comment_author = self.action_args.get("comment_author_name", "")
-        
-        if comment_content and comment_author:
-            return f"踩了{comment_author}的评论：「{comment_content}」"
-        elif comment_content:
-            return f"踩了一条评论：「{comment_content}」"
-        elif comment_author:
-            return f"踩了{comment_author}的一条评论"
-        return "踩了一条评论"
-    
+        return f"disliked {self._comment()}"
+
     def _describe_search(self) -> str:
-        """搜索帖子 - 包含搜索关键词"""
-        query = self.action_args.get("query", "") or self.action_args.get("keyword", "")
-        return f"搜索了「{query}」" if query else "进行了搜索"
-    
+        query = self._arg("query", "keyword")
+        return f'searched for "{query}"' if query else "searched for posts"
+
     def _describe_search_user(self) -> str:
-        """搜索用户 - 包含搜索关键词"""
-        query = self.action_args.get("query", "") or self.action_args.get("username", "")
-        return f"搜索了用户「{query}」" if query else "搜索了用户"
-    
+        query = self._arg("query", "username")
+        return f'searched for the user "{query}"' if query else "searched for users"
+
     def _describe_mute(self) -> str:
-        """屏蔽用户 - 包含被屏蔽用户的名称"""
-        target_user_name = self.action_args.get("target_user_name", "")
-        
-        if target_user_name:
-            return f"屏蔽了用户「{target_user_name}」"
-        return "屏蔽了一个用户"
-    
+        return f"muted {self._arg('target_user_name') or 'a user'}"
+
     def _describe_generic(self) -> str:
-        # 对于未知的动作类型，生成通用描述
-        return f"执行了{self.action_type}操作"
+        return f"performed the action {self.action_type}"
 
 
 class _DrainDeadlineExceeded(TimeoutError):
@@ -392,7 +325,7 @@ class ZepGraphMemoryUpdater:
         
         self.add_activity(activity)
     
-    def _worker_loop(self, locale: str = 'zh'):
+    def _worker_loop(self, locale: str = DEFAULT_LOCALE):
         """后台工作循环 - 按平台批量写入活动到图谱"""
         set_locale(locale)
         while self._running or not self._activity_queue.empty():

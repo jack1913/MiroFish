@@ -246,6 +246,7 @@
     "emptySearchResults": "No results found",
     "panelRelatedEdges": "Related Edges",
     "panelRelatedNodes": "Related Nodes",
+    "selectionReason": "Why selected",
     "world1": "World 1",
     "world2": "World 2"
   },
@@ -570,6 +571,9 @@
     "sectionContentDone": "Section {title} content generation complete",
     "sectionComplete": "Section {title} generation complete",
     "reportComplete": "Report generation complete",
+    "interviewApiFailed": "Interview API call failed: {error}. Check the state of the simulation environment.",
+    "interviewFailed": "Interview failed: {error}. The simulation environment may be closed.",
+    "interviewedList": "Interviewed {count} people: {names}",
     "errorOccurred": "Error occurred: {error}",
     "agentInitDone": "ReportAgent initialized: graph_id={graphId}, simulation_id={simulationId}",
     "executingTool": "Executing tool: {toolName}, params: {params}",

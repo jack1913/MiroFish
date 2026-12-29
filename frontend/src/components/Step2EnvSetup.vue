@@ -872,7 +872,7 @@ const pollPrepareStatus = async () => {
       
       // 解析阶段信息并输出详细日志
       if (data.progress_detail) {
-        currentStage.value = data.progress_detail.current_stage_name || ''
+        currentStage.value = data.progress_detail.current_stage || ''
         
         // 输出详细进度日志（避免重复）
         const detail = data.progress_detail

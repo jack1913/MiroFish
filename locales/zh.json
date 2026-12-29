@@ -246,6 +246,7 @@
     "emptySearchResults": "未找到相关结果",
     "panelRelatedEdges": "相关关系",
     "panelRelatedNodes": "相关节点",
+    "selectionReason": "选择理由",
     "world1": "世界1",
     "world2": "世界2"
   },
@@ -570,6 +571,9 @@
     "sectionContentDone": "章节 {title} 内容生成完成",
     "sectionComplete": "章节 {title} 生成完成",
     "reportComplete": "报告生成完成",
+    "interviewApiFailed": "采访API调用失败：{error}。请检查OASIS模拟环境状态。",
+    "interviewFailed": "采访失败：{error}。模拟环境可能已关闭，请确保OASIS环境正在运行。",
+    "interviewedList": "共采访了{count}位受访者，包括：{names}",
     "errorOccurred": "发生错误: {error}",
     "agentInitDone": "ReportAgent 初始化完成: graph_id={graphId}, simulation_id={simulationId}",
     "executingTool": "执行工具: {toolName}, 参数: {params}",

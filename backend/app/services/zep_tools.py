@@ -15,7 +15,12 @@ from dataclasses import dataclass, field
 from ..config import Config
 from ..utils.logger import get_logger
 from ..utils.llm_client import LLMClient
-from ..utils.locale import get_locale, t
+from ..utils.locale import (
+    get_locale,
+    get_language_instruction,
+    get_strict_language_instruction,
+    t,
+)
 from ..utils.graph_store import get_graph_store
 
 logger = get_logger('mirofish.zep_tools')
@@ -927,6 +932,8 @@ class ZepToolsService:
 2. 子问题应该覆盖原问题的不同维度（如：谁、什么、为什么、怎么样、何时、何地）
 3. 子问题应该与模拟场景相关
 4. 返回JSON格式：{"sub_queries": ["子问题1", "子问题2", ...]}"""
+        # Sub-queries are shown in the report's tool panel.
+        system_prompt += f"\n\n{get_language_instruction()}"
 
         user_prompt = f"""模拟需求背景：
 {simulation_requirement}
@@ -1177,9 +1184,36 @@ class ZepToolsService:
             "3. 不要使用Markdown标题（如#、##、###）\n"
             "4. 按问题编号逐一回答，每个回答以「问题X：」开头（X为问题编号）\n"
             "5. 每个问题的回答之间用空行分隔\n"
-            "6. 回答要有实质内容，每个问题至少回答2-3句话\n\n"
+            "6. 回答要有实质内容，每个问题至少回答2-3句话\n"
+            # The「问题X：」marker stays as written because the answer parser
+            # and the report view split on it; only the answer text switches.
+            f"7. 回答正文的语言要求：{get_language_instruction()}"
+            "（「问题X：」标记保持原样）\n\n"
         )
-        optimized_prompt = f"{INTERVIEW_PROMPT_PREFIX}{combined_prompt}"
+        if get_locale() != 'zh':
+            # A Chinese prefix plus a mandatory「问题X：」opener makes some
+            # agents answer in Chinese despite the language instruction, so
+            # other locales get an English prefix and a "Question X:" marker.
+            INTERVIEW_PROMPT_PREFIX = (
+                "You are being interviewed. Drawing on your persona and all "
+                "your past memories and actions, answer the following "
+                "questions directly in plain text.\n"
+                "Requirements:\n"
+                "1. Answer in natural language; do not call any tools\n"
+                "2. Do not return JSON or a tool-call format\n"
+                "3. Do not use Markdown headings (#, ##, ###)\n"
+                "4. Answer the questions one by one in order, starting each "
+                'answer with "Question X:" (X is the question number)\n'
+                "5. Separate the answers with a blank line\n"
+                "6. Give substantive answers, at least 2-3 sentences each\n\n"
+            )
+
+        # Repeated as the final line: an agent whose memory holds earlier
+        # answers in another language otherwise tends to keep using it.
+        optimized_prompt = (
+            f"{INTERVIEW_PROMPT_PREFIX}{combined_prompt}"
+            f"\n\n{get_strict_language_instruction()}"
+        )
         
         # Step 4: 调用真实的采访API（不指定platform，默认双平台同时采访）
         try:
@@ -1206,9 +1240,9 @@ class ZepToolsService:
             
             # 检查API调用是否成功
             if not api_result.get("success", False):
-                error_msg = api_result.get("error", "未知错误")
+                error_msg = api_result.get("error") or t("common.unknownError")
                 logger.warning(t("console.interviewApiReturnedFailure", error=error_msg))
-                result.summary = f"采访API调用失败：{error_msg}。请检查OASIS模拟环境状态。"
+                result.summary = t("report.interviewApiFailed", error=error_msg)
                 return result
             
             # Step 5: 解析API返回结果，构建AgentInterview对象
@@ -1219,7 +1253,7 @@ class ZepToolsService:
             for i, agent_idx in enumerate(selected_indices):
                 agent = selected_agents[i]
                 agent_name = agent.get("realname", agent.get("username", f"Agent_{agent_idx}"))
-                agent_role = agent.get("profession", "未知")
+                agent_role = agent.get("profession", t("common.unknown"))
                 agent_bio = agent.get("bio", "")
                 
                 # 获取该Agent在两个平台的采访结果
@@ -1246,7 +1280,12 @@ class ZepToolsService:
                 clean_text = re.sub(r'#{1,6}\s+', '', combined_responses)
                 clean_text = re.sub(r'\{[^}]*tool_name[^}]*\}', '', clean_text)
                 clean_text = re.sub(r'[*_`|>~\-]{2,}', '', clean_text)
-                clean_text = re.sub(r'问题\d+[：:]\s*', '', clean_text)
+                clean_text = re.sub(
+                    r'(?:问题|問題|Question\s*)\d+[：:]\s*',
+                    '',
+                    clean_text,
+                    flags=re.IGNORECASE,
+                )
                 clean_text = re.sub(r'【[^】]+】', '', clean_text)
 
                 # 策略1（主）: 提取完整的有实质内容的句子
@@ -1281,7 +1320,7 @@ class ZepToolsService:
         except ValueError as e:
             # 模拟环境未运行
             logger.warning(t("console.interviewApiCallFailed", error=e))
-            result.summary = f"采访失败：{str(e)}。模拟环境可能已关闭，请确保OASIS环境正在运行。"
+            result.summary = t("report.interviewFailed", error=e)
             return result
         except Exception as e:
             logger.error(t("console.interviewApiCallException", error=e))
@@ -1358,7 +1397,7 @@ class ZepToolsService:
                             "username": row.get("username", ""),
                             "bio": row.get("description", ""),
                             "persona": row.get("user_char", ""),
-                            "profession": "未知"
+                            "profession": t("common.unknown")
                         })
                 logger.info(t("console.loadedTwitterProfiles", count=len(profiles)))
                 return profiles
@@ -1390,7 +1429,7 @@ class ZepToolsService:
             summary = {
                 "index": i,
                 "name": profile.get("realname", profile.get("username", f"Agent_{i}")),
-                "profession": profile.get("profession", "未知"),
+                "profession": profile.get("profession", t("common.unknown")),
                 "bio": profile.get("bio", "")[:200],
                 "interested_topics": profile.get("interested_topics", [])
             }
@@ -1409,6 +1448,8 @@ class ZepToolsService:
     "selected_indices": [选中Agent的索引列表],
     "reasoning": "选择理由说明"
 }"""
+        # "reasoning" is shown to the user in the report's interview panel.
+        system_prompt += f"\n\n{get_language_instruction()}"
 
         user_prompt = f"""采访需求：
 {interview_requirement}
@@ -1458,7 +1499,7 @@ class ZepToolsService:
     ) -> List[str]:
         """使用LLM生成采访问题"""
         
-        agent_roles = [a.get("profession", "未知") for a in selected_agents]
+        agent_roles = [a.get("profession", t("common.unknown")) for a in selected_agents]
         
         system_prompt = """你是一个专业的记者/采访者。根据采访需求，生成3-5个深度采访问题。
 
@@ -1471,6 +1512,7 @@ class ZepToolsService:
 6. 直接提问，不要包含背景说明或前缀
 
 返回JSON格式：{"questions": ["问题1", "问题2", ...]}"""
+        system_prompt += f"\n\n{get_language_instruction()}"
 
         user_prompt = f"""采访需求：{interview_requirement}
 
@@ -1529,7 +1571,9 @@ class ZepToolsService:
 - 不要使用Markdown标题（如#、##、###）
 - 不要使用分割线（如---、***）
 - {quote_instruction}
-- 可以使用**加粗**标记关键词，但不要使用其他Markdown语法"""
+- 可以使用**加粗**标记关键词，但不要使用其他Markdown语法
+
+{get_language_instruction()}"""
 
         user_prompt = f"""采访主题：{interview_requirement}
 
@@ -1552,4 +1596,8 @@ class ZepToolsService:
         except Exception as e:
             logger.warning(t("console.generateInterviewSummaryFailed", error=e))
             # 降级：简单拼接
-            return f"共采访了{len(interviews)}位受访者，包括：" + "、".join([i.agent_name for i in interviews])
+            return t(
+                "report.interviewedList",
+                count=len(interviews),
+                names=", ".join(i.agent_name for i in interviews),
+            )

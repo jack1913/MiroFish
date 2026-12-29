@@ -5,6 +5,9 @@ from flask import request, has_request_context
 
 _thread_local = threading.local()
 
+# Used when a request or thread names no supported language, and for missing keys.
+DEFAULT_LOCALE = 'en'
+
 _locales_dir = os.path.join(os.path.dirname(__file__), '..', '..', '..', 'locales')
 
 # Load language registry
@@ -27,14 +30,14 @@ def set_locale(locale: str):
 
 def get_locale() -> str:
     if has_request_context():
-        raw = request.headers.get('Accept-Language', 'zh')
-        return raw if raw in _translations else 'zh'
-    return getattr(_thread_local, 'locale', 'zh')
+        raw = request.headers.get('Accept-Language')
+        return raw if raw in _translations else DEFAULT_LOCALE
+    return getattr(_thread_local, 'locale', DEFAULT_LOCALE)
 
 
 def t(key: str, **kwargs) -> str:
     locale = get_locale()
-    messages = _translations.get(locale, _translations.get('zh', {}))
+    messages = _translations.get(locale, _translations[DEFAULT_LOCALE])
 
     value = messages
     for part in key.split('.'):
@@ -45,7 +48,7 @@ def t(key: str, **kwargs) -> str:
             break
 
     if value is None:
-        value = _translations.get('zh', {})
+        value = _translations[DEFAULT_LOCALE]
         for part in key.split('.'):
             if isinstance(value, dict):
                 value = value.get(part)
@@ -65,5 +68,20 @@ def t(key: str, **kwargs) -> str:
 
 def get_language_instruction() -> str:
     locale = get_locale()
-    lang_config = _languages.get(locale, _languages.get('zh', {}))
-    return lang_config.get('llmInstruction', '请使用中文回答。')
+    return _languages.get(locale, _languages[DEFAULT_LOCALE])['llmInstruction']
+
+
+def get_strict_language_instruction() -> str:
+    """Language instruction for simulated agents, which carry chat memory.
+
+    An agent that has already answered in another language tends to keep
+    using it, so the plain instruction is not always enough on its own.
+    """
+    instruction = get_language_instruction()
+    if get_locale() == 'zh':
+        return instruction
+    return (
+        f"IMPORTANT: {instruction} Write every answer in that language, even if "
+        "earlier messages in this conversation or the instructions above are "
+        "in a different language."
+    )
