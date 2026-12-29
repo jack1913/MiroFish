@@ -2,6 +2,7 @@ import csv
 import json
 
 from app.services.oasis_profile_generator import (
+    _shorten,
     OasisAgentProfile,
     OasisProfileGenerator,
     _coerce_to_str,
@@ -74,3 +75,9 @@ def test_normalized_profile_serializes_to_twitter_and_reddit(tmp_path):
     assert reddit["persona"] == "详细, 人设"
     assert reddit["mbti"] == "ENFP"
     assert reddit["interested_topics"] == ["AI", "政策"]
+
+
+def test_shorten_does_not_cut_words():
+    assert _shorten("krótki opis", 150) == "krótki opis"
+    assert _shorten("Testuję nowe programy płacowe", 25) == "Testuję nowe programy…"
+    assert _shorten("人" * 200, 150) == "人" * 149 + "…"

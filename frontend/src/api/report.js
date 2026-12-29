@@ -9,6 +9,14 @@ export const generateReport = (data) => {
 }
 
 /**
+ * 检查模拟是否已有报告
+ * @param {string} simulationId
+ */
+export const checkReport = (simulationId) => {
+  return service.get(`/api/report/check/${simulationId}`)
+}
+
+/**
  * 获取报告生成状态
  * @param {string} reportId
  */

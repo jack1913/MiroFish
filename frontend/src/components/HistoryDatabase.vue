@@ -19,6 +19,9 @@
           <router-link v-if="project.report_id" :to="{ name: 'Report', params: { reportId: project.report_id } }">
             {{ $t('history.report') }}
           </router-link>
+          <router-link v-if="project.current_round > 0" :to="{ name: 'SimulationRun', params: { simulationId: project.simulation_id } }">
+            {{ $t('history.discussion') }}
+          </router-link>
           <router-link :to="{ name: 'Simulation', params: { simulationId: project.simulation_id } }">
             {{ $t('history.people') }}
           </router-link>

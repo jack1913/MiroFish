@@ -20,6 +20,11 @@
   padding: 36px 40px 48px;
 }
 
+:where(.wf) a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+
 .wf h1 {
   margin-bottom: 10px;
   font-size: 1.9rem;
@@ -107,7 +112,7 @@
   margin-top: 28px;
 }
 
-.wf-actions a,
+.wf-actions a:not(.wf-button),
 .wf-link {
   border: 0;
   background: none;
@@ -116,10 +121,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
-}
-
-.wf-actions a.wf-button {
-  text-decoration: none;
 }
 
 .wf :is(a, button, summary, input):focus-visible {
@@ -141,4 +142,33 @@
   .wf-progress::-webkit-progress-value {
     transition: none;
   }
+}
+
+/* 由 Markdown 生成的正文 */
+.wf-prose {
+  max-width: 42em;
+  overflow-wrap: anywhere;
+}
+
+.wf-prose > * + * {
+  margin-top: 12px;
+}
+
+.wf-prose :is(ul, ol) {
+  padding-left: 1.4em;
+}
+
+.wf-prose blockquote {
+  padding-left: 16px;
+  border-left: 3px solid var(--ink);
+}
+
+.wf-prose :is(h3, h4, h5, h6) {
+  margin-top: 24px;
+  font-size: 1.1rem;
+}
+
+.wf-prose hr {
+  border: 0;
+  border-top: 1px solid var(--line);
 }

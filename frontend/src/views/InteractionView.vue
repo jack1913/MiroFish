@@ -28,7 +28,6 @@
           :simulationId="simulationId"
           :systemLogs="systemLogs"
           @add-log="addLog"
-          @update-status="updateStatus"
         />
       </div>
     </main>
@@ -37,7 +36,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import GraphPanel from '../components/GraphPanel.vue'
 import Step5Interaction from '../components/Step5Interaction.vue'
@@ -47,11 +46,10 @@ import { getReport } from '../api/report'
 import WorkflowHeader from '../components/WorkflowHeader.vue'
 
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 
 // Props
-const props = defineProps({
+defineProps({
   reportId: String
 })
 
@@ -65,7 +63,6 @@ const projectData = ref(null)
 const graphData = ref(null)
 const graphLoading = ref(false)
 const systemLogs = ref([])
-const currentStatus = ref('ready') // ready | processing | completed | error
 
 // --- Computed Layout Styles ---
 const leftPanelStyle = computed(() => {
@@ -87,10 +84,6 @@ const addLog = (msg) => {
   if (systemLogs.value.length > 200) {
     systemLogs.value.shift()
   }
-}
-
-const updateStatus = (status) => {
-  currentStatus.value = status
 }
 
 // --- Layout Methods ---

@@ -33,6 +33,19 @@ from .zep_entity_reader import EntityNode, ZepEntityReader
 logger = get_logger('mirofish.oasis_profile')
 
 
+BIO_MAX_LENGTH = 150
+
+
+def _shorten(text: str, limit: int) -> str:
+    """截断文本，不在单词中间断开（中文没有空格，直接按长度截断）。"""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1]
+    if not text[limit - 1].isspace() and " " in cut:
+        cut = cut[:cut.rindex(" ")]
+    return cut.rstrip(" ,;:-") + "…"
+
+
 def _coerce_to_str(value: Any) -> str:
     """Coerce a value to a plain string.
 
@@ -949,7 +962,7 @@ class OasisProfileGenerator:
                         progress_callback(
                             current, 
                             total, 
-                            f"已完成 {current}/{total}: {entity.name}（{entity_type}）"
+                            f"{current}/{total}: {entity.name}"
                         )
                     
                     if error:
@@ -1134,7 +1147,7 @@ class OasisProfileGenerator:
                 "user_id": profile.user_id if profile.user_id is not None else idx,  # 关键：必须包含 user_id
                 "username": profile.user_name,
                 "name": profile.name,
-                "bio": profile.bio[:150],
+                "bio": _shorten(profile.bio, BIO_MAX_LENGTH),
                 "persona": profile.persona,
                 "karma": profile.karma if profile.karma else 1000,
                 "created_at": profile.created_at,
