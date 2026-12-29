@@ -1,10 +1,31 @@
 # Przykład: aplikacja do paragonów dla biur rachunkowych
 
-Produkt, firmy i osoby w tym przykładzie są zmyślone. To skrócona wersja: pełny dokument ma 12-18 postaci.
+Produkt, firmy i osoby w tym przykładzie są zmyślone. To wycinek: pokazuje sposób pisania. Pełny dokument ma 35-45 postaci, a szybki 12-18.
 
 ## Co podał użytkownik
 
-> Apka Paragonik. Klient biura robi zdjęcie paragonu, a apka wysyła dane do księgowej. 99 zł miesięcznie za biuro. Czy warto z tym wystartować?
+> Apka Paragonik. Klient biura robi zdjęcie paragonu, a apka wysyła dane do księgowej. 99 zł miesięcznie za biuro. Biura to pokochają, bo nie ma nic takiego na rynku. Czy warto z tym wystartować?
+
+## Co Claude proponuje, zanim zacznie pisać
+
+**Rozumiem to tak:** Paragonik zbiera zdjęcia paragonów od klientów biur rachunkowych, a płaci biuro.
+
+| Grupa | Ile kont | Czego chce | Dlaczego może odmówić |
+|---|---|---|---|
+| Właściciele małych biur | 9 | mniej przepisywania | obawa, że klienci nie zainstalują aplikacji |
+| Biura z dużym programem księgowym | 6 | jednego systemu | mają już moduł do skanowania |
+| Klienci biur (**nie było ich w opisie**) | 8 | świętego spokoju | to oni mają robić zdjęcia, a nic z tego nie mają |
+| Pracownice biur (**nie było ich w opisie**) | 4 | mniej poprawek | sprawdzanie błędów może trwać dłużej niż przepisanie |
+| Producenci programów, media, grupy, izby | 11 | | |
+| Kwitek Software i jego założyciel | 2 | | |
+
+**Czego nie brałbym za pewnik:**
+- „Biura to pokochają”: korzyść ma biuro, ale pracę wykonuje klient biura.
+- „Nie ma nic takiego”: programy księgowe miewają skanowanie, a dziś konkurencją jest też koperta i WhatsApp.
+
+**Pytania:** 1) Co ma rozstrzygnąć symulacja? Proponuję: czy zacząć od biur bez modułu do skanowania. 2) Czy rozmawiałeś już z jakimś biurem? Zakładam, że nie.
+
+Napisz „ok”, a zrobię według tego, albo powiedz, co zmienić.
 
 ## Dokument do wgrania
 
@@ -17,7 +38,7 @@ W marcu 2027 roku Kwitek Software z Poznania planuje sprzedaż Paragonika małym
 
 Paragonik, aplikacja od Kwitek Software, odczytuje datę, kwotę i NIP ze zdjęcia paragonu i przekazuje je do biura rachunkowego. Paragonik kosztuje 99 zł miesięcznie za całe biuro, bez limitu klientów. Paragonik nie księguje dokumentów i nie zastępuje programu księgowego.
 
-Tomasz Wilk jest założycielem Kwitek Software. Tomasz Wilk uważa, że biura rachunkowe tracą kilka dni w miesiącu na ponaglanie klientów. Tomasz Wilk przyznaje, że Paragonik myli się przy wyblakłych paragonach i że księgowa musi sprawdzić odczytane dane.
+Tomasz Wilk jest założycielem Kwitek Software. Tomasz Wilk wierzy, że biura rachunkowe pokochają Paragonika, ale nie ma na to dowodów. Tomasz Wilk przyznaje, że Paragonik myli się przy wyblakłych paragonach i że księgowa musi sprawdzić odczytane dane.
 
 ## Możliwi kupujący
 
@@ -25,7 +46,7 @@ Osoby w tej części są zmyślone i pokazują typowe sytuacje.
 
 Barbara Olszak prowadzi biuro rachunkowe Saldo w Radomiu i zatrudnia dwie osoby. Barbara Olszak dostaje paragony w kopertach i przepisuje je wieczorami. Barbara Olszak chętnie skróciłaby tę pracę, ale boi się, że starsi klienci nie zainstalują aplikacji. Barbarę Olszak przekonałoby, gdyby pięciu jej klientów używało Paragonika przez miesiąc bez pomocy.
 
-Rafał Duda jest właścicielem biura rachunkowego Duda i Wspólnicy we Wrocławiu z 200 klientami. Rafał Duda płaci już za program FakturPlus z modułem do skanowania. Rafał Duda nie chce drugiej aplikacji i kolejnego hasła. Rafał Duda zmieniłby zdanie tylko wtedy, gdyby Paragonik wysyłał dane wprost do FakturPlus.
+Rafał Duda jest właścicielem biura rachunkowego Duda i Wspólnicy we Wrocławiu z 200 klientami. Rafał Duda płaci już za FakturPlus z modułem do skanowania. Rafał Duda nie chce drugiej aplikacji i kolejnego hasła. Rafał Duda zmieniłby zdanie tylko wtedy, gdyby Paragonik wysyłał dane wprost do FakturPlus.
 
 ## Osoby wpływające na zakup
 
