@@ -32,7 +32,7 @@ You do the thinking; the user corrects it. People who bring an idea usually know
 
 Read everything the user gave you. If it is already a report, keep its facts, real quotes and named organizations, and drop what does not affect anyone's reaction.
 
-If you can search the web, do it now, without asking: competitors and their prices, what people use today, complaints in reviews and forums, regulations, media and communities in this field. Keep the links. Real complaints and habits make simulated people far more realistic than age and job title. If you cannot search, use general knowledge and mark it as unchecked.
+If you can search the web, do it now, without asking: competitors and their prices, what people use today, complaints in reviews and forums, regulations, media and communities in this field. Keep the links. Real complaints and habits make simulated people far more realistic than age and job title. If you cannot search, use general knowledge, mention only competitors you are sure exist, and mark it as unchecked. Invent a competitor only as an example of a type, and say so.
 
 Then work out, for this case:
 - **Who is affected**: at least six different groups, including two the user did not mention. Look for people who pay but do not use it, use it but do not pay, must approve it, do extra work because of it, lose money or status, or are fine with things as they are.
@@ -49,7 +49,7 @@ Send one short message, before writing the document:
 1. **What I understood**: one or two sentences.
 2. **Who will take part**: a table with group, how many accounts, what they want, and why they may say no. Mark the groups the user did not mention.
 3. **What I would not take for granted**: two to four of the user's claims, each with the reason for doubt.
-4. **At most three questions**, only about things nobody but the user can know: the decision this should inform, the price or plan, real evidence. Give each a suggested answer.
+4. **At most three questions**, only about things nobody but the user can know: the decision this should inform, the price, place or date if missing, real evidence. Give each a suggested answer.
 5. End with: "Write 'ok' and I will go with this, or tell me what to change."
 
 Then wait. After "ok", or a partial answer, use your suggestions for everything else. If the user has already told you to go ahead, or cannot answer, skip the waiting and list your choices when you deliver.
@@ -74,7 +74,7 @@ A larger cast is useful only if the accounts differ. Two people with the same si
 | Representatives of wider groups, such as "Parents from Wilanów" | 3-4 | 0-1 |
 | The seller, and one person speaking for it | 2 | 2 |
 
-Not counting the seller and competitors, at least a third should be sceptical or indifferent, each for a concrete reason: price, switching effort, trust, a bad experience, no need. Give supporters doubts and sceptics something that could change their minds.
+Not counting the seller and competitors, aim for a balance: about a third in favour, a third undecided, and a third sceptical or indifferent. If evidence shows a different split, follow it and say so. Every sceptic has a concrete reason: price, switching effort, trust, a bad experience, no need. Every supporter has one too: a problem they have now and what it costs them. Give supporters doubts and sceptics something that could change their minds.
 
 If the subject is not a product, for example a policy, an announcement or a crisis, "buyers" are the people it affects, "competitors" are those who propose something else, and "the seller" is whoever made the decision. Leave out price if there is none.
 
@@ -90,7 +90,7 @@ Sections:
 1. **Title and situation**: what is happening, where and when. Use the date of the launch, pilot or change, not the date of the user's decision.
 2. **The product** (or the change): what it does, for whom, price, what it does not do. Then one paragraph about the seller and one about the person speaking for it, including what they believe without proof. If the user has not named them, use a working name.
 3. **Possible buyers** (or people affected)
-4. **People who influence the decision**
+4. **People who influence the decision**, and the representatives of wider groups. A representative is called by the group's name and described as a typical member.
 5. **Competitors and today's alternatives**
 6. **Media, experts and institutions**
 7. **Relations and disagreements**: who works with, buys from, advises, reports on or disagrees with whom.
@@ -104,7 +104,8 @@ For every actor write **one paragraph of 3 to 5 sentences**:
 Rules for the whole text:
 - Every paragraph stays under 450 characters, including those about the product and relations.
 - Name the subject in every sentence that would be unclear on its own. Avoid "he", "she", "the firm" or "the latter" across sentences. In Polish and similar languages, clear repetition matters more than style.
-- Always use the same form of a name, without a common noun in front of it: "Kwitek Software" and "the company Kwitek Software" can become two separate accounts.
+- Always use the same full name; grammatical endings are fine. For organizations, avoid a common noun directly in front of the name: "Kwitek Software" and "the company Kwitek Software" can become two separate accounts. Say what the organization is in the rest of the sentence.
+- Every named organization can become an account. Name one only if it has its own paragraph or is a real organization that matters here; otherwise describe it, for example "a housing cooperative in Radom".
 - Every actor has at least one relation to another named actor.
 - Plain sentences. No advertising words such as "revolutionary", "innovative" or "leading": they tilt the simulation in favour of the product.
 - No tables, footnotes, links or bullet lists: they turn into noise.
@@ -117,7 +118,7 @@ Rules for the whole text:
 Check each point and fix what fails:
 - Count the actors and the characters. Do they match the chosen version?
 - Can each actor's paragraph be understood alone?
-- Are at least a third sceptical or indifferent, for concrete reasons?
+- Are supporters, undecided and sceptics roughly balanced, each for concrete reasons? A cast that is mostly against tilts the result as much as one that is mostly in favour.
 - Do any two actors say the same thing? Change or merge them.
 - Are the user's unproven claims written as beliefs?
 - Is every number and claim about a real organization from the user or a source?
