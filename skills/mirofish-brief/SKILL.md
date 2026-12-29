@@ -139,6 +139,7 @@ To compare two prices or messages, make two documents that differ **only** in th
 
 When the user comes back with a report, or asks what it is worth, say this plainly:
 - However large the cast, it is a rehearsal by a language model, not market research. It is good for finding objections, weak arguments and questions to ask. It cannot tell how many people will buy or at what price.
+- Much of a report repeats what the document already said about each person. That is not a finding. Compare the two, and point out what appeared only in the simulation: new conditions, unexpected alliances, arguments that changed someone's mind.
 - MiroFish publishes no accuracy figures. Trust what repeats across runs.
 - Simulated accounts follow the crowd more than people do, so a wave of agreement or outrage may be exaggerated.
 - Reports can contain made-up quotes and numbers. Look a quote up among the agents' posts before repeating it, and never present it as a real customer's words.
