@@ -47,7 +47,7 @@ Pick 12 to 18 actors:
 | Media, experts, communities, associations, regulators | 2-3 |
 | The company selling the product, and one person speaking for it | 2 |
 
-At least a third should be sceptical or indifferent, each for a concrete reason: price, switching effort, trust, a bad experience, no need. Give supporters doubts and sceptics something that could change their minds.
+Not counting competitors, at least a third should be sceptical or indifferent, each for a concrete reason: price, switching effort, trust, a bad experience, no need. Give supporters doubts and sceptics something that could change their minds.
 
 **Invented and real actors:**
 - Invented buyers get ordinary full names and invented employers. Do not reuse the name of a real private person, and replace real customers' names.
@@ -57,8 +57,8 @@ At least a third should be sceptical or indifferent, each for a concrete reason:
 
 About 6,000 to 10,000 characters, with these sections:
 
-1. **Title and situation**: what is happening, where and when. Use dates.
-2. **The product**: what it does, for whom, price, what it does not do. Name the company in each paragraph.
+1. **Title and situation**: what is happening, where and when. Use the date of the launch or pilot, not the date of the user's decision.
+2. **The product**: what it does, for whom, price, what it does not do. Then one paragraph about the company and one about the person speaking for it. If the user has not named them, use a working name and record it as an assumption.
 3. **Possible buyers**
 4. **People who influence the purchase**
 5. **Competitors and today's alternatives**
@@ -67,16 +67,17 @@ About 6,000 to 10,000 characters, with these sections:
 
 For every actor write **one paragraph of 3 to 5 sentences, under 450 characters**:
 - who they are: full name, role, organization, place
-- what they do today in this category, and what it costs them
+- what they do today in this category, and what it costs them in money, time or trouble. If a price is unknown, leave it out
 - what they want, and what puts them off
 - what would change their mind
 
-Rules for the text:
-- Repeat the full name instead of "he", "she", "the firm" or "the latter". Always use the same form of a name.
+Rules for the whole text:
+- Every paragraph stays under 450 characters, including those about the product and relations.
+- Name the subject in every sentence that would be unclear on its own. Avoid "he", "she", "the firm" or "the latter" across sentences, and always use the same form of a name. In Polish and similar languages, clear repetition matters more than style.
 - Every actor has at least one relation to another named actor.
 - Plain sentences. No advertising words such as "revolutionary", "innovative" or "leading": they tilt the simulation in favour of the product.
 - No tables, footnotes, links or bullet lists of features: they turn into noise.
-- Start the buyers' section with one sentence saying that the people in it are invented.
+- Start each section that contains invented people or organizations with one sentence saying so.
 
 ## Step 4: Write the simulation prompt
 
@@ -94,7 +95,7 @@ Check each point and fix what fails:
 
 Deliver:
 1. The document as a file, `mirofish-<product>.md`. If you cannot create files, one Markdown code block.
-2. The simulation prompt in a code block.
+2. The simulation prompt in a code block in the chat, even when you deliver files.
 3. In the chat, **not in the document**: the assumptions you made, sources with links, and which assumption could most change the result.
 
 Tell the user how to run it: upload the file in MiroFish, paste the prompt, and start with few rounds.
