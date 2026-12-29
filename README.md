@@ -122,6 +122,11 @@ LLM_API_KEY=your_api_key
 LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 LLM_MODEL_NAME=qwen-plus
 
+# To use Claude, set these instead (Anthropic API key: https://platform.claude.com/keys/api-keys)
+# LLM_API_KEY=your_anthropic_api_key
+# LLM_BASE_URL=https://api.anthropic.com/v1/
+# LLM_MODEL_NAME=claude-opus-5-6
+
 # Zep Cloud Configuration
 # Free monthly quota is sufficient for simple usage: https://app.getzep.com/
 ZEP_API_KEY=your_zep_api_key
