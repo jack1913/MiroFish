@@ -2,7 +2,7 @@
 OpenAI Chat Completions compatibility helpers.
 
 This module keeps existing behavior for legacy models/providers while
-gracefully adapting request parameters for GPT-5 family models.
+gracefully adapting request parameters for GPT-5 family and Claude models.
 """
 
 from __future__ import annotations
@@ -10,11 +10,24 @@ from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 
+# Claude counts thinking toward max_tokens, so small caps can leave no room for
+# the answer.
+CLAUDE_MIN_MAX_TOKENS = 16000
+CLAUDE_DEFAULT_MAX_TOKENS = 32000
+
+
 def is_gpt5_family(model: Optional[str]) -> bool:
     """Return True when model belongs to GPT-5 family aliases/snapshots."""
     if not model:
         return False
     return model.strip().lower().startswith("gpt-5")
+
+
+def is_claude_model(model: Optional[str]) -> bool:
+    """Return True for Claude model IDs, with or without a gateway prefix."""
+    if not model:
+        return False
+    return model.strip().lower().rsplit("/", 1)[-1].startswith("claude-")
 
 
 def create_chat_completion(
@@ -32,13 +45,23 @@ def create_chat_completion(
     Compatibility strategy:
     - For GPT-5 family, avoid sending temperature by default.
     - For token limit, use `max_completion_tokens` on GPT-5, `max_tokens` otherwise.
-    - Preserve the legacy request shape for every non-GPT-5 model/provider.
+    - For Claude, omit temperature and response_format: Anthropic's
+      OpenAI-compatible endpoint rejects the values used here with a 400.
+      Always send max_tokens, with room for thinking.
+    - Preserve the legacy request shape for every other model/provider.
     - Propagate provider errors unchanged instead of guessing from message text.
     """
     kwargs: Dict[str, Any] = {
         "model": model,
         "messages": messages,
     }
+
+    if is_claude_model(model):
+        if max_tokens is None:
+            kwargs["max_tokens"] = CLAUDE_DEFAULT_MAX_TOKENS
+        else:
+            kwargs["max_tokens"] = max(max_tokens, CLAUDE_MIN_MAX_TOKENS)
+        return client.chat.completions.create(**kwargs)
 
     if response_format is not None:
         kwargs["response_format"] = response_format

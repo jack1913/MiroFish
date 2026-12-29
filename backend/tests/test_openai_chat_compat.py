@@ -5,6 +5,7 @@ import pytest
 from app.utils.openai_chat_compat import (
     create_chat_completion,
     extract_chat_completion_text,
+    is_claude_model,
     is_gpt5_family,
 )
 
@@ -102,6 +103,48 @@ def test_provider_error_is_propagated_without_guessing_or_retrying():
 )
 def test_gpt5_family_detection(model, expected):
     assert is_gpt5_family(model) is expected
+
+
+@pytest.mark.parametrize(
+    ("model", "expected"),
+    [
+        ("claude-opus-5-6", True),
+        (" Claude-Haiku-5-5 ", True),
+        ("anthropic/claude-sonnet-5-6", True),
+        ("my-claude-proxy", False),
+        ("qwen-plus", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_claude_model_detection(model, expected):
+    assert is_claude_model(model) is expected
+
+
+@pytest.mark.parametrize(
+    ("requested", "sent"),
+    [(800, 16000), (4096, 16000), (20000, 20000), (None, 32000)],
+)
+def test_claude_omits_rejected_parameters_and_leaves_room_for_thinking(requested, sent):
+    recorder = CompletionRecorder()
+    messages = [{"role": "user", "content": "hello"}]
+
+    create_chat_completion(
+        client_for(recorder),
+        model="claude-opus-5-6",
+        messages=messages,
+        temperature=0.3,
+        max_tokens=requested,
+        response_format={"type": "json_object"},
+    )
+
+    assert recorder.calls == [
+        {
+            "model": "claude-opus-5-6",
+            "messages": messages,
+            "max_tokens": sent,
+        }
+    ]
 
 
 def test_extracts_text_from_supported_content_shapes():
