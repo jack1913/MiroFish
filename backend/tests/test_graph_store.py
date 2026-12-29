@@ -52,7 +52,11 @@ def store(tmp_path_factory):
 
 
 def add(store, graph_id, *texts, **kwargs):
-    store.add_texts(graph_id, list(texts), source_description="document", **kwargs)
+    store.add_texts(graph_id, list(texts), **{
+        "source_description": "document",
+        "language_instruction": "Please respond in English.",
+        **kwargs,
+    })
 
 
 def test_stores_typed_entities_and_facts(store):
@@ -129,6 +133,29 @@ def test_graph_and_ontology_survive_a_restart(tmp_path):
         assert "Person" in labels["Marek"]
     finally:
         second.close()
+
+
+def test_language_instruction_reaches_extraction(tmp_path):
+    store = open_store(tmp_path)
+    try:
+        store.set_ontology("g1", ONTOLOGY)
+        add(
+            store, "g1", "Person:Anna CRITICIZES Organization:Council.",
+            language_instruction="Odpowiadaj po polsku.",
+        )
+        prompts = store._runtime.client.prompts
+        # Everything that writes text; dates and duplicates have no language.
+        for purpose in (
+            "long-term memory",
+            "fact attribute extraction",
+            "entity attribute extraction",
+            "entity summaries",
+        ):
+            matching = [prompt for prompt in prompts if purpose in prompt[:200]]
+            assert matching, purpose
+            assert all("Odpowiadaj po polsku." in prompt for prompt in matching)
+    finally:
+        store.close()
 
 
 def test_failed_extraction_is_raised(tmp_path):

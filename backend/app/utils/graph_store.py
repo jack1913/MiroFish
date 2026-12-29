@@ -13,6 +13,7 @@ import os
 import threading
 import time
 from collections.abc import Callable, Coroutine
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, TypeVar
@@ -32,10 +33,16 @@ from graphiti_core.edges import EntityEdge  # noqa: E402
 from graphiti_core.embedder.client import EmbedderClient  # noqa: E402
 from graphiti_core.errors import NodeNotFoundError  # noqa: E402
 from graphiti_core.helpers import require_group_id  # noqa: E402
-from graphiti_core.llm_client import LLMRuntime, LLMTransport  # noqa: E402
+from graphiti_core.llm_client import (  # noqa: E402
+    LLMPromptOverrides,
+    LLMRuntime,
+    LLMTransport,
+)
 from graphiti_core.llm_client.client import LLMClient as GraphLLMClient  # noqa: E402
 from graphiti_core.llm_client.config import LLMConfig  # noqa: E402
 from graphiti_core.nodes import EntityNode, EpisodeType  # noqa: E402
+from graphiti_core.prompts import extract_edges, extract_nodes  # noqa: E402
+from graphiti_core.prompts.models import ChatPrompt, Message  # noqa: E402
 from graphiti_core.search.search_config import SearchResults  # noqa: E402
 from graphiti_core.utils.bulk_utils import RawEpisode  # noqa: E402
 from pydantic import BaseModel, Field, create_model  # noqa: E402
@@ -109,6 +116,37 @@ class _UnusedReranker(CrossEncoderClient):
 
     async def rank(self, query: str, passages: list[str]) -> list[tuple[str, float]]:
         raise NotImplementedError("Cross-encoder reranking is not configured")
+
+
+# The language of the write in progress. Graphiti applies its custom instructions
+# to facts but not to summaries and attributes, so those prompts read it from
+# here.
+_write_instructions: ContextVar[str] = ContextVar("write_instructions")
+
+
+def _with_language(
+    builder: Callable[[dict[str, Any]], list[Message]],
+) -> Callable[[dict[str, Any]], ChatPrompt]:
+    def build(context: dict[str, Any]) -> ChatPrompt:
+        system, user = builder(context)
+        system.content = f"{system.content}\n\n{_write_instructions.get()}"
+        return ChatPrompt.from_messages([system, user])
+
+    return build
+
+
+_PROMPT_OVERRIDES = LLMPromptOverrides(
+    extract_nodes=LLMPromptOverrides.ExtractNodes(
+        extract_attributes=_with_language(extract_nodes.extract_attributes),
+        extract_summaries_batch=_with_language(extract_nodes.extract_summaries_batch),
+        extract_entity_summaries_from_episodes=_with_language(
+            extract_nodes.extract_entity_summaries_from_episodes
+        ),
+    ),
+    extract_edges=LLMPromptOverrides.ExtractEdges(
+        extract_attributes=_with_language(extract_edges.extract_attributes)
+    ),
+)
 
 
 def _build_llm() -> tuple[GraphLLMClient, str]:
@@ -200,7 +238,8 @@ class GraphStore:
         self._ontology_dir.mkdir(parents=True, exist_ok=True)
         client, model = llm or _build_llm()
         self._runtime = LLMRuntime(
-            model=LLMTransport(client, models=[model]).model(model)
+            model=LLMTransport(client, models=[model]).model(model),
+            prompt_overrides=_PROMPT_OVERRIDES,
         )
         self._embedder = embedder or LocalEmbedder()
         self._reranker = _UnusedReranker()
@@ -292,11 +331,14 @@ class GraphStore:
         texts: list[str],
         *,
         source_description: str,
+        language_instruction: str,
         reference_time: datetime | None = None,
         progress_callback: Callable[[int, int], None] | None = None,
     ) -> None:
         """Extract entities and facts from the texts and store them.
 
+        ``language_instruction`` decides the language of facts and summaries;
+        without one, Graphiti tends to write English whatever the source is.
         Returns once everything is stored on disk. Raises on the first batch
         that fails; earlier batches stay in the graph.
         """
@@ -305,9 +347,16 @@ class GraphStore:
         arguments = _ontology_arguments(
             json.loads(self._ontology_path(graph_id).read_text(encoding="utf-8"))
         )
+        instructions = (
+            f"{language_instruction} This applies to every fact and summary, "
+            "whatever language the source text is in. Keep names of people, places "
+            "and organizations as written, and keep relation types in English "
+            "SCREAMING_SNAKE_CASE."
+        )
         when = reference_time or datetime.now(timezone.utc)
 
         async def add(batch: list[str], offset: int) -> None:
+            _write_instructions.set(instructions)
             async with self._lock(graph_id):
                 graph = await self._graph(graph_id)
                 await graph.add_episode_bulk(
@@ -322,6 +371,7 @@ class GraphStore:
                         for index, text in enumerate(batch)
                     ],
                     group_id=graph_id,
+                    custom_extraction_instructions=instructions,
                     **arguments,
                 )
                 # Without this, a killed process loses everything since start.

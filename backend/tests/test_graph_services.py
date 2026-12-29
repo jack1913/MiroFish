@@ -59,7 +59,8 @@ class FakeStore:
     def set_ontology(self, graph_id, ontology):
         self.calls.append(("ontology", graph_id, ontology))
 
-    def add_texts(self, graph_id, texts, *, source_description, progress_callback):
+    def add_texts(self, graph_id, texts, *, language_instruction, progress_callback, **_kwargs):
+        assert language_instruction
         self.calls.append(("texts", graph_id, texts))
         progress_callback(len(texts), len(texts))
 

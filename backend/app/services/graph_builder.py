@@ -7,7 +7,7 @@ import uuid
 from typing import Dict, Any, List, Optional, Callable
 
 from ..utils.graph_store import get_graph_store
-from ..utils.locale import t
+from ..utils.locale import get_language_instruction, t
 
 
 class GraphBuilderService:
@@ -58,6 +58,7 @@ class GraphBuilderService:
             graph_id,
             chunks,
             source_description="MiroFish source document chunk",
+            language_instruction=get_language_instruction(),
             progress_callback=report,
         )
 

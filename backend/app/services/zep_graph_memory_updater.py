@@ -15,7 +15,12 @@ from ..utils.graph_store import (
     get_graph_store,
 )
 from ..utils.logger import get_logger
-from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale
+from ..utils.locale import (
+    DEFAULT_LOCALE,
+    get_language_instruction,
+    get_locale,
+    set_locale,
+)
 
 logger = get_logger('mirofish.zep_graph_memory_updater')
 
@@ -182,6 +187,8 @@ class ZepGraphMemoryUpdater:
         self.graph_id = graph_id
         self.simulation_id = simulation_id or "unknown"
         self.store = get_graph_store()
+        # 在创建时确定语言：之后的写入可能来自没有语言信息的线程
+        self.language_instruction = get_language_instruction()
         
         # 活动队列
         self._activity_queue: Queue = Queue()
@@ -412,6 +419,7 @@ class ZepGraphMemoryUpdater:
                     self.graph_id,
                     [combined_text],
                     source_description=f"MiroFish {platform} simulation activity",
+                    language_instruction=self.language_instruction,
                     reference_time=self._parse_timestamp(
                         payload_activities[-1].timestamp
                     ),
