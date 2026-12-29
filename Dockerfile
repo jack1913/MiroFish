@@ -1,29 +1,40 @@
-FROM python:3.11
+# ---- 前端 ----
+FROM node:22-slim AS frontend
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend ./
+COPY locales /app/locales
+RUN npm run build
 
-# 安装 Node.js （满足 >=18）及必要工具
+# ---- Python 依赖与模型 ----
+FROM python:3.12-bookworm AS backend
+COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /bin/
+ENV UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 HF_HOME=/opt/huggingface
+WORKDIR /app/backend
+COPY backend/pyproject.toml backend/uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
+# 图谱检索和 Twitter 推荐使用的模型。打进镜像，启动后不再下载。
+RUN .venv/bin/python -c "\
+from huggingface_hub import snapshot_download; \
+snapshot_download('sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2', ignore_patterns=['*.bin', '*.h5', '*.ot', '*.msgpack', 'onnx/*', 'openvino/*']); \
+snapshot_download('Twitter/twhin-bert-base', ignore_patterns=['*.bin', '*.h5', '*.ot', '*.msgpack'])"
+
+# ---- 运行镜像 ----
+FROM python:3.12-slim-bookworm
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends nodejs npm \
-  && rm -rf /var/lib/apt/lists/*
+  && apt-get install -y --no-install-recommends libcairo2 libgomp1 \
+  && apt-get clean
+ENV PATH=/app/backend/.venv/bin:$PATH \
+    PYTHONUNBUFFERED=1 \
+    HF_HOME=/opt/huggingface \
+    PORT=3000
+WORKDIR /app/backend
+COPY --from=backend /opt/huggingface /opt/huggingface
+COPY --from=backend /app/backend/.venv ./.venv
+COPY backend ./
+COPY locales /app/locales
+COPY --from=frontend /app/frontend/dist /app/frontend/dist
 
-# 从 uv 官方镜像复制 uv
-COPY --from=ghcr.io/astral-sh/uv:0.9.26 /uv /uvx /bin/
-
-WORKDIR /app
-
-# 先复制依赖描述文件以利用缓存
-COPY package.json package-lock.json ./
-COPY frontend/package.json frontend/package-lock.json ./frontend/
-COPY backend/pyproject.toml backend/uv.lock ./backend/
-
-# 安装依赖（Node + Python）
-RUN npm ci \
-  && npm ci --prefix frontend \
-  && cd backend && uv sync --frozen
-
-# 复制项目源码
-COPY . .
-
-EXPOSE 3000 5001
-
-# 同时启动前后端（开发模式）
-CMD ["npm", "run", "dev"]
+EXPOSE 3000
+CMD ["python", "run.py"]

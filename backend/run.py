@@ -38,11 +38,16 @@ def main():
     
     # 获取运行配置
     host = os.environ.get('FLASK_HOST', '0.0.0.0')
-    port = int(os.environ.get('FLASK_PORT', 5001))
-    debug = Config.DEBUG
+    # PORT 由 Railway 等平台注入
+    port = int(os.environ.get('PORT') or os.environ.get('FLASK_PORT') or 5001)
     
     # 启动服务
-    app.run(host=host, port=port, debug=debug, threaded=True)
+    if Config.DEBUG:
+        app.run(host=host, port=port, debug=True, threaded=True)
+    else:
+        from waitress import serve
+        # 单进程：模拟和图谱的状态都在内存中。采访等请求会长时间占用线程。
+        serve(app, host=host, port=port, threads=32)
 
 
 if __name__ == '__main__':

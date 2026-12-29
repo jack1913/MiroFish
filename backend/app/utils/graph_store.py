@@ -80,9 +80,18 @@ class LocalEmbedder(EmbedderClient):
     def _encode(self, texts: list[str]) -> list[list[float]]:
         with self._lock:
             if self._model is None:
+                from huggingface_hub import snapshot_download
                 from sentence_transformers import SentenceTransformer
 
-                self._model = SentenceTransformer(EMBEDDING_MODEL, device="cpu")
+                # Passing a path keeps sentence-transformers from querying the
+                # Hub, and skips the other weight formats of the model.
+                path = snapshot_download(
+                    EMBEDDING_MODEL,
+                    ignore_patterns=[
+                        "*.bin", "*.h5", "*.ot", "*.msgpack", "onnx/*", "openvino/*"
+                    ],
+                )
+                self._model = SentenceTransformer(path, device="cpu")
             return self._model.encode(texts, show_progress_bar=False).tolist()
 
     async def create(self, input_data: Any) -> list[float]:

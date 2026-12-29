@@ -32,6 +32,9 @@ class Config:
     # 图谱抽取使用的模型；留空时 Claude 用 claude-haiku-5-5，其他服务商用 LLM_MODEL_NAME
     GRAPH_LLM_MODEL_NAME = os.environ.get('GRAPH_LLM_MODEL_NAME')
     
+    # 前端构建产物目录；存在时由后端直接提供页面
+    FRONTEND_DIST = os.path.join(os.path.dirname(__file__), '../../frontend/dist')
+    
     # 文件上传配置
     MAX_CONTENT_LENGTH = 50 * 1024 * 1024  # 50MB
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), '../uploads')
