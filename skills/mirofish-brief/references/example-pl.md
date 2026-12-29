@@ -11,13 +11,13 @@ Produkt, firmy i osoby w tym przykładzie są zmyślone. To skrócona wersja: pe
 ```markdown
 # Paragonik: nowa aplikacja do zbierania paragonów dla biur rachunkowych
 
-W marcu 2027 roku firma Kwitek Software z Poznania planuje sprzedaż aplikacji Paragonik małym biurom rachunkowym w Polsce. Biura rachunkowe dostają dziś paragony i faktury od klientów w kopertach, mailem i przez WhatsApp, zwykle tuż przed terminem rozliczenia VAT.
+W marcu 2027 roku Kwitek Software z Poznania planuje sprzedaż Paragonika małym biurom rachunkowym w Polsce. Biura rachunkowe dostają dziś paragony i faktury od klientów w kopertach, mailem i przez WhatsApp, zwykle tuż przed terminem rozliczenia VAT.
 
 ## Produkt
 
-Aplikacja Paragonik firmy Kwitek Software odczytuje datę, kwotę i NIP ze zdjęcia paragonu i przekazuje je do biura rachunkowego. Aplikacja Paragonik kosztuje 99 zł miesięcznie za całe biuro, bez limitu klientów. Aplikacja Paragonik nie księguje dokumentów i nie zastępuje programu księgowego.
+Paragonik, aplikacja od Kwitek Software, odczytuje datę, kwotę i NIP ze zdjęcia paragonu i przekazuje je do biura rachunkowego. Paragonik kosztuje 99 zł miesięcznie za całe biuro, bez limitu klientów. Paragonik nie księguje dokumentów i nie zastępuje programu księgowego.
 
-Tomasz Wilk jest założycielem firmy Kwitek Software. Tomasz Wilk uważa, że biura rachunkowe tracą kilka dni w miesiącu na ponaglanie klientów. Tomasz Wilk przyznaje, że Paragonik myli się przy wyblakłych paragonach i że księgowa musi sprawdzić odczytane dane.
+Tomasz Wilk jest założycielem Kwitek Software. Tomasz Wilk uważa, że biura rachunkowe tracą kilka dni w miesiącu na ponaglanie klientów. Tomasz Wilk przyznaje, że Paragonik myli się przy wyblakłych paragonach i że księgowa musi sprawdzić odczytane dane.
 
 ## Możliwi kupujący
 
@@ -41,13 +41,13 @@ Ewa Rutka prowadzi grupę internetową Księgowe po Godzinach. Ewa Rutka testuje
 
 ## Relacje i spory
 
-Barbara Olszak i Rafał Duda znają się z grupy Księgowe po Godzinach i nie zgadzają się co do małych aplikacji. Rafał Duda radzi Barbarze Olszak kupić FakturPlus, a Barbara Olszak odpowiada, że FakturPlus jest dla niej za drogi. Tomasz Wilk z firmy Kwitek Software poprosił Ewę Rutkę o test Paragonika.
+Barbara Olszak i Rafał Duda znają się z grupy Księgowe po Godzinach i nie zgadzają się co do małych aplikacji. Rafał Duda radzi Barbarze Olszak kupić FakturPlus, a Barbara Olszak odpowiada, że FakturPlus jest dla niej za drogi. Tomasz Wilk z Kwitek Software poprosił Ewę Rutkę o test Paragonika.
 ```
 
 ## Polecenie symulacji
 
 ```text
-W marcu 2027 firma Kwitek Software ogłasza w grupach dla księgowych start aplikacji Paragonik za 99 zł miesięcznie za biuro. Zbadaj, jak przez dwa tygodnie reagują właściciele małych biur rachunkowych w Polsce, ich klienci, konkurenci i osoby opiniotwórcze. Opisz, jakie obiekcje się pojawiają i kto je zgłasza, które argumenty zmieniają zdanie rozmówców, kto na kogo wpływa i co pozostaje niejasne. Pokaż także osoby obojętne. Nie podawaj prognoz sprzedaży ani odsetka kupujących.
+W marcu 2027 Kwitek Software ogłasza w grupach dla księgowych start Paragonika za 99 zł miesięcznie za biuro. Zbadaj, jak przez dwa tygodnie reagują właściciele małych biur rachunkowych w Polsce, ich klienci, konkurenci i osoby opiniotwórcze. Opisz, jakie obiekcje się pojawiają i kto je zgłasza, które argumenty zmieniają zdanie rozmówców, kto na kogo wpływa i co pozostaje niejasne. Pokaż także osoby obojętne. Nie podawaj prognoz sprzedaży ani odsetka kupujących.
 ```
 
 ## Uwagi w czacie, nie w dokumencie

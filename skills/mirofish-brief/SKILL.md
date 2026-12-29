@@ -75,7 +75,7 @@ For every actor write **one paragraph of 3 to 5 sentences, under 450 characters*
 
 Rules for the whole text:
 - Every paragraph stays under 450 characters, including those about the product and relations.
-- Name the subject in every sentence that would be unclear on its own. Avoid "he", "she", "the firm" or "the latter" across sentences, and always use the same form of a name. In Polish and similar languages, clear repetition matters more than style.
+- Name the subject in every sentence that would be unclear on its own. Avoid "he", "she", "the firm" or "the latter" across sentences, and always use the same form of a name. Do not put a common noun in front of it: "Kwitek Software" and "the company Kwitek Software" can become two separate accounts. In Polish and similar languages, clear repetition matters more than style.
 - Every actor has at least one relation to another named actor.
 - Plain sentences. No advertising words such as "revolutionary", "innovative" or "leading": they tilt the simulation in favour of the product.
 - No tables, footnotes, links or bullet lists of features: they turn into noise.

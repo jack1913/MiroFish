@@ -11,11 +11,11 @@ The product, companies and people in this example are invented. This is a shorte
 ```markdown
 # Slipsnap: a new receipt app for accounting offices
 
-In March 2027 the company Papertrail Labs from Columbus, Ohio, plans to sell the app Slipsnap to small accounting offices in the United States. Accounting offices receive receipts from clients in envelopes, by email and by text message, often just before a filing deadline.
+In March 2027 Papertrail Labs from Columbus, Ohio, plans to sell Slipsnap to small accounting offices in the United States. Accounting offices receive receipts from clients in envelopes, by email and by text message, often just before a filing deadline.
 
 ## The product
 
-The app Slipsnap by Papertrail Labs reads the date, amount and seller from a photo of a receipt and passes them to the accounting office. Slipsnap costs $25 a month for the whole office, with no limit on clients. Slipsnap does not do the bookkeeping and does not replace accounting software.
+Slipsnap, an app by Papertrail Labs, reads the date, amount and seller from a photo of a receipt and passes them to the accounting office. Slipsnap costs $25 a month for the whole office, with no limit on clients. Slipsnap does not do the bookkeeping and does not replace accounting software.
 
 Tom Wilkes is the founder of Papertrail Labs. Tom Wilkes believes that accounting offices lose several days a month chasing clients. Tom Wilkes admits that Slipsnap misreads faded receipts and that an accountant has to check the data.
 
@@ -47,7 +47,7 @@ Barbara Olsen and Ralph Duda know each other from Accountants After Hours and di
 ## Simulation prompt
 
 ```text
-In March 2027 Papertrail Labs announces the app Slipsnap in online groups for accountants, at $25 a month per office. Explore how owners of small accounting offices in the United States, their clients, competitors and opinion leaders react over two weeks. Describe which objections appear and who raises them, which arguments change minds, who influences whom, and what remains unclear. Include people who do not care. Do not give sales forecasts or a share of buyers.
+In March 2027 Papertrail Labs announces Slipsnap in online groups for accountants, at $25 a month per office. Explore how owners of small accounting offices in the United States, their clients, competitors and opinion leaders react over two weeks. Describe which objections appear and who raises them, which arguments change minds, who influences whom, and what remains unclear. Include people who do not care. Do not give sales forecasts or a share of buyers.
 ```
 
 ## Notes in the chat, not in the document
