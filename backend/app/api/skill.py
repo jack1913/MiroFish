@@ -11,9 +11,12 @@ from . import skill_bp
 SKILL_DIR = Path(__file__).resolve().parents[3] / "skills" / "mirofish-brief"
 
 
-@skill_bp.route('/mirofish-brief.zip', methods=['GET'])
-def download_skill():
-    """Return the skill as Claude expects it: a ZIP with the skill folder at its root."""
+@skill_bp.route('/mirofish-brief.<any(skill, zip):extension>', methods=['GET'])
+def download_skill(extension):
+    """Return the skill as Claude expects it: a ZIP with the skill folder at its root.
+
+    Claude Desktop opens the same archive directly when it is named ``.skill``.
+    """
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as bundle:
         for path in sorted(SKILL_DIR.rglob('*.md')):
@@ -21,7 +24,8 @@ def download_skill():
     archive.seek(0)
     return send_file(
         archive,
-        mimetype='application/zip',
+        # Some browsers unpack anything they are told is a ZIP.
+        mimetype='application/zip' if extension == 'zip' else 'application/octet-stream',
         as_attachment=True,
-        download_name='mirofish-brief.zip',
+        download_name=f'mirofish-brief.{extension}',
     )

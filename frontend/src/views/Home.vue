@@ -170,13 +170,16 @@
               <div class="skill-help">
                 <div class="skill-row">
                   <span>{{ $t('home.skillIntro') }}</span>
-                  <a class="skill-download" :href="skillUrl" download>{{ $t('home.skillDownload') }} ↓</a>
+                  <a class="skill-download" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }} ↓</a>
                 </div>
                 <details>
                   <summary>{{ $t('home.skillHowTo') }}</summary>
                   <ol>
                     <li>{{ $t('home.skillStep1') }}</li>
-                    <li>{{ $t('home.skillStep2') }}</li>
+                    <li>
+                      {{ $t('home.skillStep2') }}
+                      <a :href="`${skillUrl}.zip`" download>{{ $t('home.skillZip') }}</a>
+                    </li>
                     <li>{{ $t('home.skillStep3') }}</li>
                     <li>{{ $t('home.skillStep4') }}</li>
                   </ol>
@@ -236,7 +239,7 @@ import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 
 const router = useRouter()
 
-const skillUrl = `${import.meta.env.VITE_API_BASE_URL || ''}/api/skill/mirofish-brief.zip`
+const skillUrl = `${import.meta.env.VITE_API_BASE_URL || ''}/api/skill/mirofish-brief`
 
 // 表单数据
 const formData = ref({
@@ -819,6 +822,10 @@ const startSimulation = () => {
 .skill-download:hover {
   background: #000;
   color: #FFF;
+}
+
+.skill-help li a {
+  color: #000;
 }
 
 .skill-help summary {

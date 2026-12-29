@@ -65,7 +65,7 @@ Welcome to visit our online demo environment and experience a prediction simulat
 
 ## 🧩 Preparing a Document with Claude
 
-The home page offers a skill for Claude (**Download skill**) that turns a product description into a document to upload and a matching simulation prompt. Its source is in [`skills/mirofish-brief`](./skills/mirofish-brief/SKILL.md), including [an example](./skills/mirofish-brief/references/example-en.md).
+We recommend running whatever you have, whether an idea, notes or a finished report, through our skill for Claude first. It asks for or fills in what the simulation needs, marks its assumptions, and gives you a document to upload with a matching simulation prompt. Use **Download skill** on the home page and open the `.skill` file in Claude Desktop. Its source is in [`skills/mirofish-brief`](./skills/mirofish-brief/SKILL.md), including [an example](./skills/mirofish-brief/references/example-en.md).
 
 ## 🎬 Demo Videos
 

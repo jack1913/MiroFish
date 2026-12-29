@@ -2,15 +2,18 @@ import io
 import re
 import zipfile
 
+import pytest
+
 from app import create_app
 from app.api.skill import SKILL_DIR
 
 
-def test_download_is_a_zip_claude_accepts():
-    response = create_app().test_client().get("/api/skill/mirofish-brief.zip")
+@pytest.mark.parametrize("extension", ["skill", "zip"])
+def test_download_is_an_archive_claude_accepts(extension):
+    response = create_app().test_client().get(f"/api/skill/mirofish-brief.{extension}")
 
     assert response.status_code == 200
-    assert "mirofish-brief.zip" in response.headers["Content-Disposition"]
+    assert f"mirofish-brief.{extension}" in response.headers["Content-Disposition"]
     with zipfile.ZipFile(io.BytesIO(response.data)) as bundle:
         names = bundle.namelist()
         text = bundle.read("mirofish-brief/SKILL.md").decode()
@@ -22,6 +25,7 @@ def test_download_is_a_zip_claude_accepts():
     ).groups()
     assert name == SKILL_DIR.name
     assert len(description) <= 1024
+    assert not set("<>") & set(description)
     for reference in re.findall(r"`(references/[^`]+)`", text):
         assert f"mirofish-brief/{reference}" in names
 

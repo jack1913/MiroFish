@@ -1,6 +1,6 @@
 ---
 name: mirofish-brief
-description: Turns a product description, link or rough notes into an input document and a simulation prompt for MiroFish, the tool that simulates how people and organizations react on social media. Use when someone wants to test a product, price, launch or message in MiroFish, asks for a MiroFish brief, report or seed document, or says "przygotuj raport do MiroFish", "brief do symulacji", "sprawdź produkt w MiroFish".
+description: Turns an idea, product description, link, rough notes or a finished report into an input document and a simulation prompt for MiroFish, the tool that simulates how people and organizations react on social media. Use when someone wants to test a product, price, launch or message in MiroFish, asks for a MiroFish brief, report or seed document, or says "przygotuj raport do MiroFish", "brief do symulacji", "sprawdź produkt w MiroFish".
 ---
 
 # MiroFish brief
@@ -22,7 +22,7 @@ These facts decide how to write it:
 
 ## Step 1: Collect what is missing
 
-Read everything the user gave you. Then ask, in one message, only for what is missing, at most six questions:
+Read everything the user gave you. If it is already a report, keep its facts, real quotes and named organizations, drop what does not affect anyone's reaction, and add the missing people and relations. Then ask, in one message, only for what is missing, at most six questions:
 
 1. What decision will this inform, and by when?
 2. Who would buy it, and what do they use or do today instead?
@@ -52,6 +52,8 @@ Not counting competitors, at least a third should be sceptical or indifferent, e
 **Invented and real actors:**
 - Invented buyers get ordinary full names and invented employers. Do not reuse the name of a real private person, and replace real customers' names.
 - For real companies, public figures and institutions, write only what a source supports. Do not make up their opinions.
+
+If the subject is not a product, for example a policy, an announcement or a crisis, replace buyers with the people it affects, competitors with those proposing something else, and the seller with whoever made the decision. Ask about price only if there is one.
 
 ## Step 3: Write the document
 
