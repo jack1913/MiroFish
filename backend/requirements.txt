@@ -1,8 +1,10 @@
 # ===========================================
 # MiroFish Backend Dependencies
 # ===========================================
-# Python 3.11+ required
-# Install: pip install -r requirements.txt
+# Python 3.12 required
+# Install: uv sync (recommended; uses uv.lock)
+# pip cannot install this list: camel-oasis pins neo4j==5.23.0 and Graphiti
+# needs a newer one. pyproject.toml overrides the pin.
 # ===========================================
 
 # ============= 核心框架 =============
@@ -13,9 +15,11 @@ flask-cors>=6.0.0
 # OpenAI SDK（统一使用 OpenAI 格式调用 LLM）
 openai>=1.0.0
 
-# ============= Zep Cloud =============
-zep-cloud==3.25.0
-httpx>=0.27.0
+# ============= 图谱记忆 =============
+# Graphiti + 内嵌 FalkorDB
+graphiti-core[anthropic,falkordb,falkordblite]>=1.0.1,<2
+sentence-transformers
+torch
 
 # ============= OASIS 社交媒体模拟 =============
 # OASIS 社交模拟框架

@@ -1,6 +1,6 @@
 """
-Zep图谱记忆更新服务
-将模拟中的Agent活动动态更新到Zep图谱中
+图谱记忆更新服务
+将模拟中的Agent活动动态更新到知识图谱中
 """
 
 import time
@@ -10,14 +10,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from queue import Queue, Empty
 
-from ..config import Config
+from ..utils.graph_store import (
+    GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS,
+    get_graph_store,
+)
 from ..utils.logger import get_logger
 from ..utils.locale import get_locale, set_locale
-from ..utils.zep import (
-    ZEP_INGESTION_WAIT_TIMEOUT_SECONDS,
-    call_zep_read_with_retry,
-    get_zep_client,
-)
 
 logger = get_logger('mirofish.zep_graph_memory_updater')
 
@@ -35,9 +33,9 @@ class AgentActivity:
     
     def to_episode_text(self) -> str:
         """
-        将活动转换为可以发送给Zep的文本描述
+        将活动转换为可以写入图谱的文本描述
         
-        采用自然语言描述格式，让Zep能够从中提取实体和关系
+        采用自然语言描述格式，让图谱能够从中提取实体和关系
         不添加模拟相关的前缀，避免误导图谱更新
         """
         # 根据不同的动作类型生成不同的描述
@@ -206,26 +204,27 @@ class AgentActivity:
 
 class _DrainDeadlineExceeded(TimeoutError):
     def __init__(self, processed_count: int):
-        super().__init__("Zep updater drain deadline elapsed")
+        super().__init__("Graph updater drain deadline elapsed")
         self.processed_count = processed_count
 
 
 class ZepGraphMemoryUpdater:
     """
-    Zep图谱记忆更新器
+    图谱记忆更新器
     
-    监控模拟的actions日志文件，将新的agent活动实时更新到Zep图谱中。
-    按平台分组，每累积BATCH_SIZE条活动后批量发送到Zep。
+    监控模拟的actions日志文件，将新的agent活动实时更新到知识图谱中。
+    按平台分组，每累积BATCH_SIZE条活动后批量写入图谱。
     
-    所有有意义的行为都会被更新到Zep，action_args中会包含完整的上下文信息：
+    所有有意义的行为都会被更新到图谱，action_args中会包含完整的上下文信息：
     - 点赞/踩的帖子原文
     - 转发/引用的帖子原文
     - 关注/屏蔽的用户名
     - 点赞/踩的评论原文
     """
     
-    # 批量发送大小（每个平台累积多少条后发送）
-    BATCH_SIZE = 5
+    # 批量发送大小（每个平台累积多少条后发送）。每批都要调用一次以上的 LLM，
+    # 所以批次过小会让写入跟不上模拟。
+    BATCH_SIZE = 20
     
     # 平台名称映射（用于控制台显示）
     PLATFORM_DISPLAY_NAMES = {
@@ -233,34 +232,23 @@ class ZepGraphMemoryUpdater:
         'reddit': '世界2',
     }
     
-    # 发送间隔（秒），避免请求过快
-    SEND_INTERVAL = 0.5
-    
-    # Zep recommends keeping an episode below 10,000 characters. Leave room
-    # for future source formatting changes.
+    # Extraction quality drops when one text holds too much.
     MAX_EPISODE_CHARS = 9_500
     
     def __init__(
         self,
         graph_id: str,
-        api_key: Optional[str] = None,
         simulation_id: Optional[str] = None,
     ):
         """
         初始化更新器
         
         Args:
-            graph_id: Zep图谱ID
-            api_key: Zep API Key（可选，默认从配置读取）
+            graph_id: 图谱ID
         """
         self.graph_id = graph_id
         self.simulation_id = simulation_id or "unknown"
-        self.api_key = api_key or Config.ZEP_API_KEY
-        
-        if not self.api_key:
-            raise ValueError("ZEP_API_KEY未配置")
-        
-        self.client = get_zep_client(self.api_key)
+        self.store = get_graph_store()
         
         # 活动队列
         self._activity_queue: Queue = Queue()
@@ -279,12 +267,11 @@ class ZepGraphMemoryUpdater:
         
         # 统计
         self._total_activities = 0  # 实际添加到队列的活动数
-        self._total_sent = 0        # 成功发送到Zep的批次数
-        self._total_items_sent = 0  # 成功发送到Zep的活动条数
+        self._total_sent = 0        # 成功写入图谱的批次数
+        self._total_items_sent = 0  # 成功写入图谱的活动条数
         self._failed_count = 0      # 发送失败的批次数
         self._skipped_count = 0     # 被过滤跳过的活动数（DO_NOTHING）
         self._failed_batches: List[Dict[str, Any]] = []
-        self._pending_episode_uuids: List[str] = []
         
         logger.info(f"ZepGraphMemoryUpdater 初始化完成: graph_id={graph_id}, batch_size={self.BATCH_SIZE}")
     
@@ -305,14 +292,14 @@ class ZepGraphMemoryUpdater:
             target=self._worker_loop,
             args=(current_locale,),
             daemon=True,
-            name=f"ZepMemoryUpdater-{self.graph_id[:8]}"
+            name=f"GraphMemoryUpdater-{self.graph_id[:8]}"
         )
         self._worker_thread.start()
         logger.info(f"ZepGraphMemoryUpdater 已启动: graph_id={self.graph_id}")
     
     def stop(self):
-        """Drain the worker, flush tail events, and wait for Cloud ingestion."""
-        deadline = time.time() + ZEP_INGESTION_WAIT_TIMEOUT_SECONDS
+        """Drain the worker and flush tail events into the graph."""
+        deadline = time.time() + GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS
         # Serialize the accepting->closed transition with add_activity's
         # check+enqueue operation. This closes the small race where a producer
         # could enqueue after both the worker and final flush had exited.
@@ -324,7 +311,7 @@ class ZepGraphMemoryUpdater:
             self._worker_thread.join(timeout=join_timeout)
             if self._worker_thread.is_alive():
                 raise TimeoutError(
-                    f"Zep updater worker did not stop within {join_timeout:.0f}s"
+                    f"Graph updater worker did not stop within {join_timeout:.0f}s"
                 )
 
         # The worker has drained the queue. Only now is it safe to flush
@@ -334,12 +321,10 @@ class ZepGraphMemoryUpdater:
 
         if self._failed_batches:
             raise RuntimeError(
-                f"{len(self._failed_batches)} Zep activity batch(es) failed; "
+                f"{len(self._failed_batches)} graph activity batch(es) failed; "
                 "simulation graph ingestion is incomplete"
             )
 
-        self._wait_for_pending_episodes(deadline=deadline)
-        
         logger.info(f"ZepGraphMemoryUpdater 已停止: graph_id={self.graph_id}, "
                    f"total_activities={self._total_activities}, "
                    f"batches_sent={self._total_sent}, "
@@ -375,10 +360,10 @@ class ZepGraphMemoryUpdater:
 
         with self._acceptance_lock:
             if not self._running:
-                raise RuntimeError("Zep graph updater is not running")
+                raise RuntimeError("Graph updater is not running")
             self._activity_queue.put(activity)
             self._total_activities += 1
-        logger.debug(f"添加活动到Zep队列: {activity.agent_name} - {activity.action_type}")
+        logger.debug(f"添加活动到图谱队列: {activity.agent_name} - {activity.action_type}")
     
     def add_activity_from_dict(self, data: Dict[str, Any], platform: str):
         """
@@ -408,7 +393,7 @@ class ZepGraphMemoryUpdater:
         self.add_activity(activity)
     
     def _worker_loop(self, locale: str = 'zh'):
-        """后台工作循环 - 按平台批量发送活动到Zep"""
+        """后台工作循环 - 按平台批量写入活动到图谱"""
         set_locale(locale)
         while self._running or not self._activity_queue.empty():
             try:
@@ -429,10 +414,9 @@ class ZepGraphMemoryUpdater:
                             batch = self._platform_buffers[platform][:self.BATCH_SIZE]
                             self._platform_buffers[platform] = self._platform_buffers[platform][self.BATCH_SIZE:]
 
-                    # Never hold the buffer lock across network I/O or sleep.
+                    # Never hold the buffer lock across network I/O.
                     if batch:
                         self._send_batch_activities(batch, platform)
-                        time.sleep(self.SEND_INTERVAL)
                     
                 except Empty:
                     pass
@@ -477,7 +461,7 @@ class ZepGraphMemoryUpdater:
         deadline: float | None = None,
     ) -> int:
         """
-        批量发送活动到Zep图谱（合并为一条文本）
+        批量发送活动到图谱（合并为一条文本）
         
         Args:
             activities: Agent活动列表
@@ -491,38 +475,14 @@ class ZepGraphMemoryUpdater:
             if deadline is not None and time.time() >= deadline:
                 raise _DrainDeadlineExceeded(processed_count)
             try:
-                episode = self.client.graph.add(
-                    graph_id=self.graph_id,
-                    type="text",
-                    data=combined_text,
-                    created_at=self._to_rfc3339(payload_activities[-1].timestamp),
-                    source_description="MiroFish simulation activity batch",
-                    metadata={
-                        "source": "mirofish_simulation",
-                        "simulation_id": self.simulation_id,
-                        "platform": platform,
-                        "activity_count": len(payload_activities),
-                        "first_round": min(a.round_num for a in payload_activities),
-                        "last_round": max(a.round_num for a in payload_activities),
-                        "agent_ids": ",".join(
-                            str(value)
-                            for value in sorted({a.agent_id for a in payload_activities})
-                        ),
-                        "action_types": ",".join(
-                            value
-                            for value in sorted({a.action_type for a in payload_activities})
-                            if value
-                        ) or "unknown",
-                    },
+                self.store.add_texts(
+                    self.graph_id,
+                    [combined_text],
+                    source_description=f"MiroFish {platform} simulation activity",
+                    reference_time=self._parse_timestamp(
+                        payload_activities[-1].timestamp
+                    ),
                 )
-
-                episode_uuid = (
-                    getattr(episode, "uuid_", None)
-                    or getattr(episode, "uuid", None)
-                )
-                if not episode_uuid:
-                    raise RuntimeError("Zep graph.add returned no episode UUID")
-                self._pending_episode_uuids.append(str(episode_uuid))
                 self._total_sent += 1
                 self._total_items_sent += len(payload_activities)
                 display_name = self._get_platform_display_name(platform)
@@ -530,10 +490,9 @@ class ZepGraphMemoryUpdater:
                 logger.debug(f"批量内容预览: {combined_text[:200]}...")
 
             except Exception as e:
-                # graph.add has no idempotency key. Replaying an ambiguous
-                # response can duplicate extracted facts, so fail closed and
-                # surface the incomplete batch to SimulationRunner.
-                logger.error(f"批量发送到Zep失败，未自动重放非幂等写入: {e}")
+                # The LLM client has already retried transient errors. Surface
+                # the incomplete batch to SimulationRunner.
+                logger.error(f"批量写入图谱失败: {e}")
                 self._failed_count += 1
                 self._failed_batches.append({
                     "platform": platform,
@@ -541,21 +500,18 @@ class ZepGraphMemoryUpdater:
                     "error": str(e),
                 })
             finally:
-                # Successes have a confirmed episode UUID; failures are kept
-                # durably in _failed_batches and must never be replayed. Either
-                # way this payload is accounted for before moving on.
+                # Failures are kept in _failed_batches, so either way this
+                # payload is accounted for before moving on.
                 processed_count += len(payload_activities)
         return processed_count
 
     @staticmethod
-    def _to_rfc3339(value: str) -> str:
+    def _parse_timestamp(value: str) -> datetime:
         try:
             parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-            if parsed.tzinfo is None:
-                parsed = parsed.astimezone()
-            return parsed.isoformat()
         except (AttributeError, TypeError, ValueError):
-            return datetime.now().astimezone().isoformat()
+            return datetime.now().astimezone()
+        return parsed if parsed.tzinfo else parsed.astimezone()
 
     def _flush_remaining(self, *, deadline: float | None = None):
         """发送队列和缓冲区中剩余的活动"""
@@ -580,7 +536,7 @@ class ZepGraphMemoryUpdater:
             logger.info(f"发送{display_name}平台剩余的 {len(buffer)} 条活动")
             if deadline is not None and time.time() >= deadline:
                 raise TimeoutError(
-                    "Zep updater drain deadline elapsed before flushing all activities"
+                    "Graph updater drain deadline elapsed before flushing all activities"
                 )
             try:
                 processed_count = self._send_batch_activities(
@@ -596,30 +552,6 @@ class ZepGraphMemoryUpdater:
                 with self._buffer_lock:
                     del self._platform_buffers[platform][:processed_count]
 
-    def _wait_for_pending_episodes(self, *, deadline: float | None = None) -> None:
-        pending = set(self._pending_episode_uuids)
-        if not pending:
-            return
-
-        if deadline is None:
-            deadline = time.time() + ZEP_INGESTION_WAIT_TIMEOUT_SECONDS
-        while pending:
-            if time.time() >= deadline:
-                raise TimeoutError(
-                    f"Zep simulation ingestion timed out with {len(pending)} "
-                    "episode(s) pending"
-                )
-            for episode_uuid in list(pending):
-                episode = call_zep_read_with_retry(
-                    lambda: self.client.graph.episode.get(uuid_=episode_uuid),
-                    operation_name=f"poll simulation episode {episode_uuid}",
-                )
-                if getattr(episode, "processed", False):
-                    pending.remove(episode_uuid)
-            if pending:
-                time.sleep(3)
-        self._pending_episode_uuids = []
-    
     def get_stats(self) -> Dict[str, Any]:
         """获取统计信息"""
         with self._buffer_lock:
@@ -632,7 +564,6 @@ class ZepGraphMemoryUpdater:
             "batches_sent": self._total_sent,            # 成功发送的批次数
             "items_sent": self._total_items_sent,        # 成功发送的活动条数
             "failed_count": self._failed_count,          # 发送失败的批次数
-            "pending_episode_count": len(self._pending_episode_uuids),
             "skipped_count": self._skipped_count,        # 被过滤跳过的活动数（DO_NOTHING）
             "queue_size": self._activity_queue.qsize(),
             "buffer_sizes": buffer_sizes,                # 各平台缓冲区大小
@@ -642,7 +573,7 @@ class ZepGraphMemoryUpdater:
 
 class ZepGraphMemoryManager:
     """
-    管理多个模拟的Zep图谱记忆更新器
+    管理多个模拟的图谱记忆更新器
     
     每个模拟可以有自己的更新器实例
     """
@@ -657,7 +588,7 @@ class ZepGraphMemoryManager:
         
         Args:
             simulation_id: 模拟ID
-            graph_id: Zep图谱ID
+            graph_id: 图谱ID
             
         Returns:
             ZepGraphMemoryUpdater实例
@@ -715,11 +646,11 @@ class ZepGraphMemoryManager:
             )
             if updater._running or worker_alive:
                 raise RuntimeError(
-                    f"Zep updater for {simulation_id} is still active"
+                    f"Graph updater for {simulation_id} is still active"
                 )
             cls._updaters.pop(simulation_id, None)
         logger.warning(
-            "Discarded incomplete Zep updater during explicit graph deletion: "
+            "Discarded incomplete Graph updater during explicit graph deletion: "
             "simulation_id=%s, graph_id=%s",
             simulation_id,
             updater.graph_id,
@@ -734,8 +665,8 @@ class ZepGraphMemoryManager:
         if updater is None:
             return
 
-        # Do not hold the manager lock through up to several minutes of Cloud
-        # polling. Crucially, only remove the updater after a successful drain;
+        # Do not hold the manager lock while the updater drains, which can take
+        # minutes. Crucially, only remove the updater after a successful drain;
         # on failure it remains visible to report/deletion barriers and can be
         # stopped again.
         updater.stop()

@@ -21,10 +21,7 @@ from queue import Queue
 from ..config import Config
 from ..utils.logger import get_logger
 from ..utils.locale import get_locale, set_locale
-from ..utils.zep import (
-    ZEP_HTTP_REQUEST_TIMEOUT_SECONDS,
-    ZEP_INGESTION_WAIT_TIMEOUT_SECONDS,
-)
+from ..utils.graph_store import GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS
 from .zep_graph_memory_updater import ZepGraphMemoryManager
 from .simulation_ipc import SimulationIPCClient, CommandType, IPCResponse
 
@@ -276,7 +273,7 @@ class SimulationRunner:
             manager._save_simulation_state(simulation)
         except Exception as sync_error:
             # state.json is a secondary projection. Never let a projection
-            # failure skip the authoritative run-state finalization or Zep
+            # failure skip the authoritative run-state finalization or graph
             # ingestion drain.
             logger.error(
                 "同步模拟状态失败: simulation_id=%s, status=%s, error=%s",
@@ -373,8 +370,8 @@ class SimulationRunner:
         simulation_id: str,
         platform: str = "parallel",  # twitter / reddit / parallel
         max_rounds: int = None,  # 最大模拟轮数（可选，用于截断过长的模拟）
-        enable_graph_memory_update: bool = False,  # 是否将活动更新到Zep图谱
-        graph_id: str = None  # Zep图谱ID（启用图谱更新时必需）
+        enable_graph_memory_update: bool = False,  # 是否将活动更新到图谱
+        graph_id: str = None  # 图谱ID（启用图谱更新时必需）
     ) -> SimulationRunState:
         """
         启动模拟
@@ -383,8 +380,8 @@ class SimulationRunner:
             simulation_id: 模拟ID
             platform: 运行平台 (twitter/reddit/parallel)
             max_rounds: 最大模拟轮数（可选，用于截断过长的模拟）
-            enable_graph_memory_update: 是否将Agent活动动态更新到Zep图谱
-            graph_id: Zep图谱ID（启用图谱更新时必需）
+            enable_graph_memory_update: 是否将Agent活动动态更新到图谱
+            graph_id: 图谱ID（启用图谱更新时必需）
             
         Returns:
             SimulationRunState
@@ -452,7 +449,7 @@ class SimulationRunner:
                 logger.error(f"创建图谱记忆更新器失败: {e}")
                 cls._graph_memory_enabled[simulation_id] = False
                 state.runner_status = RunnerStatus.FAILED
-                state.error = f"Zep图谱更新器初始化失败: {e}"
+                state.error = f"图谱更新器初始化失败: {e}"
                 with cls._finalization_lock(simulation_id):
                     cls._save_run_state(state)
                     cls._sync_simulation_status(
@@ -491,7 +488,7 @@ class SimulationRunner:
             state.reddit_running = False
             state.error = f"脚本不存在: {script_path}"
             if cleanup_error is not None:
-                state.error += f"; Zep图谱写入清理失败: {cleanup_error}"
+                state.error += f"; 图谱写入清理失败: {cleanup_error}"
             with cls._finalization_lock(simulation_id):
                 cls._save_run_state(state)
                 cls._sync_simulation_status(
@@ -600,7 +597,7 @@ class SimulationRunner:
                     ZepGraphMemoryManager.stop_updater(simulation_id)
                     cls._graph_memory_enabled.pop(simulation_id, None)
                 except Exception as error:
-                    cleanup_errors.append(f"Zep图谱写入清理失败: {error}")
+                    cleanup_errors.append(f"图谱写入清理失败: {error}")
             state.runner_status = RunnerStatus.FAILED
             state.twitter_running = False
             state.reddit_running = False
@@ -742,7 +739,7 @@ class SimulationRunner:
         desired_status: RunnerStatus,
         error_message: str | None = None,
     ) -> None:
-        """Drain Zep ingestion, then publish the terminal status.
+        """Drain graph ingestion, then publish the terminal status.
 
         The caller must hold the finalization lock.
         """
@@ -752,7 +749,7 @@ class SimulationRunner:
         if cls._graph_memory_enabled.get(simulation_id, False):
             # STOPPING is a non-terminal ingestion barrier. The UI
             # and report API must not observe COMPLETED until every
-            # accepted episode is processed by Zep Cloud.
+            # accepted episode is stored in the graph.
             state.runner_status = RunnerStatus.STOPPING
             cls._save_run_state(state)
             cls._sync_simulation_status(
@@ -769,7 +766,7 @@ class SimulationRunner:
             except Exception as error:
                 logger.error(f"停止图谱记忆更新器失败: {error}")
                 desired_status = RunnerStatus.FAILED
-                error_message = f"Zep图谱写入未完整完成: {error}"
+                error_message = f"图谱写入未完整完成: {error}"
 
         state.runner_status = desired_status
         state.error = error_message
@@ -895,7 +892,7 @@ class SimulationRunner:
                                     if all_completed:
                                         # Platform completion is only an input
                                         # signal. The monitor publishes the
-                                        # terminal status after Zep ingestion
+                                        # terminal status after graph ingestion
                                         # has drained.
                                         logger.info(
                                             f"所有平台已结束，等待图谱写入完成: "
@@ -942,7 +939,7 @@ class SimulationRunner:
                             if action.round_num and action.round_num > state.current_round:
                                 state.current_round = action.round_num
                             
-                            # 如果启用了图谱记忆更新，将活动发送到Zep
+                            # 如果启用了图谱记忆更新，将活动写入图谱
                             if graph_updater:
                                 graph_updater.add_activity_from_dict(action_data, platform)
                             
@@ -1101,12 +1098,7 @@ class SimulationRunner:
             and monitor is not threading.current_thread()
             and monitor.is_alive()
         ):
-            wait_timeout = max(
-                30.0,
-                ZEP_INGESTION_WAIT_TIMEOUT_SECONDS
-                + ZEP_HTTP_REQUEST_TIMEOUT_SECONDS
-                + 5,
-            )
+            wait_timeout = GRAPH_INGESTION_WAIT_TIMEOUT_SECONDS + 60
             monitor.join(timeout=wait_timeout)
             if monitor.is_alive():
                 # The monitor still owns finalization and may be inside one
@@ -1130,7 +1122,7 @@ class SimulationRunner:
                         state.twitter_running = False
                         state.reddit_running = False
                         state.completed_at = datetime.now().isoformat()
-                        state.error = f"Zep图谱写入未完整完成: {error}"
+                        state.error = f"图谱写入未完整完成: {error}"
                         cls._save_run_state(state)
                         cls._sync_simulation_status(
                             simulation_id,
@@ -1549,7 +1541,7 @@ class SimulationRunner:
 
         # Each simulation follows the normal stop/finalization path: terminate
         # its producer, let the monitor consume the final action-log tail, and
-        # only then drain Zep. This avoids dropping actions emitted during
+        # only then drain the graph updater. This avoids dropping actions emitted during
         # SIGTERM handling.
         for simulation_id in simulation_ids:
             try:

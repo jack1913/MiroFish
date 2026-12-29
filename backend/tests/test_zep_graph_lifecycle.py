@@ -22,8 +22,6 @@ def _project(status, graph_id="graph-1"):
         ontology={"entity_types": [], "edge_types": []},
         graph_id=graph_id,
         graph_build_task_id="task-1",
-        zep_batch_id="batch-1",
-        zep_batch_operation_id="operation-1",
     )
 
 
@@ -35,7 +33,7 @@ def _json_result(result):
     return response.get_json(), status
 
 
-def test_project_reset_deletes_the_cloud_graph_before_clearing_reference(monkeypatch):
+def test_project_reset_deletes_the_graph_before_clearing_reference(monkeypatch):
     project = _project(ProjectStatus.GRAPH_COMPLETED)
     events = []
 
@@ -47,7 +45,6 @@ def test_project_reset_deletes_the_cloud_graph_before_clearing_reference(monkeyp
             events.append(("cloud-delete", graph_id))
 
     monkeypatch.setattr(graph_api, "GraphBuilderService", Builder)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -66,13 +63,11 @@ def test_project_reset_deletes_the_cloud_graph_before_clearing_reference(monkeyp
     assert status == 200
     assert body["success"] is True
     assert events == [("cloud-delete", "graph-1"), ("save", None)]
-    assert project.zep_batch_id is None
     assert project.status == ProjectStatus.ONTOLOGY_GENERATED
 
 
 def test_project_reset_refuses_a_graph_with_an_active_simulation(monkeypatch):
     project = _project(ProjectStatus.GRAPH_COMPLETED)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -118,7 +113,6 @@ def test_graph_delete_cannot_discard_an_updater_during_finalization(monkeypatch)
 
 def test_repeated_build_request_reuses_the_existing_task(monkeypatch):
     project = _project(ProjectStatus.GRAPH_BUILDING)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -149,10 +143,7 @@ def test_repeated_build_request_reuses_the_existing_task(monkeypatch):
 
 def test_stale_build_after_restart_is_recoverable_instead_of_reused(monkeypatch):
     project = _project(ProjectStatus.GRAPH_BUILDING)
-    project.zep_batch_id = None
-    project.zep_batch_operation_id = None
     saved = []
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -183,68 +174,7 @@ def test_stale_build_after_restart_is_recoverable_instead_of_reused(monkeypatch)
     assert saved == [ProjectStatus.FAILED]
 
 
-def test_stale_build_resumes_a_persisted_processing_batch(monkeypatch):
-    project = _project(ProjectStatus.GRAPH_BUILDING)
-    created_threads = []
-
-    class Tasks:
-        def get_task(self, _task_id):
-            return None
-
-        def create_task(self, _description):
-            return "task-resumed"
-
-    class Builder:
-        def __init__(self, **_kwargs):
-            pass
-
-        def get_batch_summary(self, batch_id):
-            assert batch_id == "batch-1"
-            return SimpleNamespace(status="processing")
-
-    class Thread:
-        def __init__(self, *, target, daemon):
-            created_threads.append((target, daemon))
-
-        def start(self):
-            pass
-
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
-    monkeypatch.setattr(graph_api, "TaskManager", Tasks)
-    monkeypatch.setattr(graph_api, "GraphBuilderService", Builder)
-    monkeypatch.setattr(graph_api.threading, "Thread", Thread)
-    monkeypatch.setattr(
-        graph_api.ProjectManager,
-        "get_project",
-        classmethod(lambda _cls, _project_id: project),
-    )
-    monkeypatch.setattr(
-        graph_api.ProjectManager,
-        "get_extracted_text",
-        classmethod(lambda _cls, _project_id: "source text"),
-    )
-    monkeypatch.setattr(
-        graph_api.ProjectManager,
-        "save_project",
-        classmethod(lambda _cls, _project: None),
-    )
-
-    app = Flask(__name__)
-    with app.test_request_context(
-        "/api/graph/build",
-        method="POST",
-        json={"project_id": "proj-1"},
-    ):
-        body, status = _json_result(graph_api.build_graph())
-
-    assert status == 200
-    assert body["data"]["resumed"] is True
-    assert body["data"]["task_id"] == "task-resumed"
-    assert project.graph_build_task_id == "task-resumed"
-    assert len(created_threads) == 1
-
-
-def test_project_delete_removes_cloud_graph_before_local_files(monkeypatch):
+def test_project_delete_removes_graph_before_local_files(monkeypatch):
     project = _project(ProjectStatus.GRAPH_COMPLETED)
     events = []
 
@@ -256,7 +186,6 @@ def test_project_delete_removes_cloud_graph_before_local_files(monkeypatch):
             events.append(("cloud-delete", graph_id))
 
     monkeypatch.setattr(graph_api, "GraphBuilderService", Builder)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -287,7 +216,6 @@ def test_project_delete_removes_cloud_graph_before_local_files(monkeypatch):
 
 def test_completed_build_request_is_idempotent_without_force(monkeypatch):
     project = _project(ProjectStatus.GRAPH_COMPLETED)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -309,7 +237,6 @@ def test_completed_build_request_is_idempotent_without_force(monkeypatch):
 
 def test_force_must_be_a_json_boolean(monkeypatch):
     project = _project(ProjectStatus.GRAPH_COMPLETED)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
@@ -356,7 +283,6 @@ def test_graph_reset_and_memory_start_cannot_cross_between_delete_and_clear(
             return simulation
 
     monkeypatch.setattr(graph_api, "GraphBuilderService", Builder)
-    monkeypatch.setattr(graph_api.Config, "ZEP_API_KEY", "test-key")
     monkeypatch.setattr(
         graph_api.ProjectManager,
         "get_project",
