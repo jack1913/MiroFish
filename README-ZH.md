@@ -100,7 +100,7 @@ MiroFish 致力于打造映射现实的群体智能镜像，通过捕捉个体�
 | 工具 | 版本要求 | 说明 | 安装检查 |
 |------|---------|------|---------|
 | **Node.js** | 18+ | 前端运行环境，包含 npm | `node -v` |
-| **Python** | ≥3.11, ≤3.12 | 后端运行环境 | `python --version` |
+| **Python** | 3.12 | 后端运行环境 | `python --version` |
 | **uv** | 最新版 | Python 包管理器 | `uv --version` |
 
 #### 1. 配置环境变量
@@ -125,11 +125,10 @@ LLM_MODEL_NAME=qwen-plus
 # 如需使用 Claude，请改用以下配置（Anthropic API Key：https://platform.claude.com/keys/api-keys）
 # LLM_API_KEY=your_anthropic_api_key
 # LLM_BASE_URL=https://api.anthropic.com/v1/
-# LLM_MODEL_NAME=claude-opus-5-6
+# LLM_MODEL_NAME=claude-haiku-5-5
 
-# Zep Cloud 配置
-# 每月免费额度即可支撑简单使用：https://app.getzep.com/
-ZEP_API_KEY=your_zep_api_key
+# 可选：用于抽取知识图谱的模型。使用 Claude 时默认 claude-haiku-5-5，其他服务商默认 LLM_MODEL_NAME
+# GRAPH_LLM_MODEL_NAME=
 ```
 
 #### 2. 安装依赖
@@ -173,13 +172,15 @@ npm run frontend  # 仅启动前端
 # 1. 配置环境变量（同源码部署）
 cp .env.example .env
 
-# 2. 拉取镜像并启动
-docker compose up -d
+# 2. 构建镜像并启动
+docker compose up -d --build
 ```
 
-默认会读取根目录下的 `.env`，并映射端口 `3000（前端）/5001（后端）`
+打开 `http://localhost:3000`。项目、模拟、报告和知识图谱都保存在 `backend/uploads`。
 
-> 在 `docker-compose.yml` 中已通过注释提供加速镜像地址，可按需替换
+### 三、部署到 Railway
+
+参见 [Deploying to Railway](./docs/deploy-railway.md)（英文）。
 
 ## 📬 更多交流
 

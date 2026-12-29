@@ -100,7 +100,7 @@ Click the image to watch MiroFish's deep prediction of the lost ending based on 
 | Tool | Version | Description | Check Installation |
 |------|---------|-------------|-------------------|
 | **Node.js** | 18+ | Frontend runtime, includes npm | `node -v` |
-| **Python** | ≥3.11, ≤3.12 | Backend runtime | `python --version` |
+| **Python** | 3.12 | Backend runtime | `python --version` |
 | **uv** | Latest | Python package manager | `uv --version` |
 
 #### 1. Configure Environment Variables
@@ -125,11 +125,11 @@ LLM_MODEL_NAME=qwen-plus
 # To use Claude, set these instead (Anthropic API key: https://platform.claude.com/keys/api-keys)
 # LLM_API_KEY=your_anthropic_api_key
 # LLM_BASE_URL=https://api.anthropic.com/v1/
-# LLM_MODEL_NAME=claude-opus-5-6
+# LLM_MODEL_NAME=claude-haiku-5-5
 
-# Zep Cloud Configuration
-# Free monthly quota is sufficient for simple usage: https://app.getzep.com/
-ZEP_API_KEY=your_zep_api_key
+# Optional: model that extracts the knowledge graph.
+# Defaults to claude-haiku-5-5 with Claude, otherwise to LLM_MODEL_NAME.
+# GRAPH_LLM_MODEL_NAME=
 ```
 
 #### 2. Install Dependencies
@@ -173,13 +173,15 @@ npm run frontend  # Start frontend only
 # 1. Configure environment variables (same as source deployment)
 cp .env.example .env
 
-# 2. Pull image and start
-docker compose up -d
+# 2. Build the image and start
+docker compose up -d --build
 ```
 
-Reads `.env` from root directory by default, maps ports `3000 (frontend) / 5001 (backend)`
+Open `http://localhost:3000`. Projects, simulations, reports and the knowledge graph are stored in `backend/uploads`.
 
-> Mirror address for faster pulling is provided as comments in `docker-compose.yml`, replace if needed.
+### Option 3: Railway
+
+See [Deploying to Railway](./docs/deploy-railway.md).
 
 ## 📬 Join the Conversation
 
