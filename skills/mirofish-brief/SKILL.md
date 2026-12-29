@@ -63,7 +63,7 @@ If the user wants to remove the sceptics or make the picture rosier, explain in 
 | Quick, for a first try | 12-18 | 15-25 | 6,000-9,000 characters | 10 |
 | **Full**, the default | 35-45 | 45-60 | 15,000-22,000 characters | 40 |
 | Large | 50-60 | 65-85 | 20,000-28,000 characters | 40 |
-| Very large | 90-110 | 100-150 | 32,000-45,000 characters, in parts | 20 first, then 40 |
+| Very large | 90-110 | 100-150 | 32,000-45,000 characters, in parts | 20 in a first run; if it goes well, a new run with 40 |
 
 MiroFish adds accounts for other organizations it finds in the text, so expect more accounts than actors. Offer the larger versions in the proposal in one line; use them when the user asks. Say that they take much longer and cost more, and that they show more kinds of people, not a more certain answer.
 
@@ -84,15 +84,15 @@ A larger cast is useful only if the accounts differ. Two people with the same si
 3. Compare the lines and replace every actor whose habit, attitude and reason all match someone else's.
 4. Link actors in small circles of 4 to 8 people who know each other, and give each circle one or two links to another. Nobody knows everybody.
 5. Write in parts of about 25 actors, each in its own file: `mirofish-<product>-1.md`, `-2.md` and so on. The first part holds the situation, the product and the seller. Start every other part with one short paragraph naming the product, the seller and the event. The user uploads all parts together.
-6. Keep paragraphs to 2 to 4 sentences, under 350 characters.
-7. If you can run code, check across all parts: number of actors, longest paragraph, repeated names, and actors nobody else mentions. If the answer gets too long, finish the current part, say how many are left, and continue when the user writes "next".
+6. Keep paragraphs to 2 to 4 sentences, under 350 characters: who they are, today's habit, attitude with its reason, and one relation. What would change their mind only where it matters.
+7. If you can run code, check across all parts: number of actors, longest paragraph, repeated names, and actors nobody else mentions. Connect those by adding them to a relation. If the answer gets too long, finish the current part, say how many are left, and continue when the user writes "next".
 
-Not counting the seller and competitors, aim for a balance: about a third in favour, a third undecided, and a third sceptical or indifferent. If evidence shows a different split, follow it and say so. Every sceptic has a concrete reason: price, switching effort, trust, a bad experience, no need. Every supporter has one too: a problem they have now and what it costs them. Give supporters doubts and sceptics something that could change their minds.
+Count each paragraph as one actor, whether it describes a person or an organization. Leaving out the seller and competitors, aim for a balance: about a third in favour, a third undecided, and a third sceptical or indifferent. If evidence shows a different split, follow it and say so. Every sceptic has a concrete reason: price, switching effort, trust, a bad experience, no need. Every supporter has one too: a problem they have now and what it costs them. Give supporters doubts and sceptics something that could change their minds.
 
 If the subject is not a product, for example a policy, an announcement or a crisis, "buyers" are the people it affects, "competitors" are those who propose something else, and "the seller" is whoever made the decision. Leave out price if there is none.
 
 **Invented and real actors:**
-- Invented people get ordinary full names and invented employers. Do not reuse the name of a real private person, and replace real customers' names.
+- Invented people get ordinary full names. Do not reuse the name of a real private person, and replace real customers' names.
 - For real companies, public figures and institutions, write only what a source or the user's material supports. If their wishes are unknown, leave them out; do not make up opinions for them.
 - An invented person may use, buy from or complain about a real organization. Do not invent actions or statements of the real organization itself.
 
@@ -115,11 +115,11 @@ For every actor write **one paragraph of 3 to 5 sentences** (2 to 4 in the large
 - what would change their mind
 
 Rules for the whole text:
-- Every paragraph stays under 450 characters, including those about the product and relations.
+- Every paragraph stays under 450 characters (350 in Large and Very large), including those about the product and relations.
 - Name the subject in every sentence that would be unclear on its own. Avoid "he", "she", "the firm" or "the latter" across sentences. In Polish and similar languages, clear repetition matters more than style.
 - Always use the same full name; grammatical endings are fine. For organizations, avoid a common noun directly in front of the name: "Kwitek Software" and "the company Kwitek Software" can become two separate accounts. Say what the organization is in the rest of the sentence.
-- Every named organization can become an account. Name one only if it has its own paragraph or is a real organization that matters here; otherwise describe it, for example "a housing cooperative in Radom".
-- Every actor has at least one relation to another named actor.
+- Every named organization can become an account. Name one only if it has its own paragraph or is a real organization that matters here; otherwise describe it, for example "works for a housing cooperative in Radom". This includes invented employers.
+- Every actor has at least one relation to another named actor, in their own paragraph or in the section on relations. In a document with several parts, that section closes each part.
 - Plain sentences. No advertising words such as "revolutionary", "innovative" or "leading": they tilt the simulation in favour of the product.
 - No tables, footnotes, links or bullet lists: they turn into noise.
 - Start each section that contains invented people or organizations with a separate sentence saying which of them are invented.
