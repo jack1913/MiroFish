@@ -22,6 +22,7 @@ from ..utils.graph_store import GraphNotFoundError
 from ..utils.zep_lifecycle import get_graph_readers, graph_lifecycle_lock
 from ..models.task import TaskManager, TaskStatus
 from ..models.project import ProjectManager, ProjectStatus
+from ..services.report_agent import ReportManager
 from ..services.simulation_manager import SimulationManager
 from ..services.simulation_runner import SimulationRunner, RunnerStatus
 from ..services.zep_graph_memory_updater import ZepGraphMemoryManager
@@ -58,17 +59,11 @@ def _active_graph_consumers(graph_id: str) -> list[str]:
             active.add(simulation_id)
         finally:
             finalization_lock.release()
-    active_runner_statuses = {
-        RunnerStatus.STARTING,
-        RunnerStatus.RUNNING,
-        RunnerStatus.PAUSED,
-        RunnerStatus.STOPPING,
-    }
     for simulation in SimulationManager().list_simulations():
         if simulation.graph_id != graph_id:
             continue
         run_state = SimulationRunner.get_run_state(simulation.simulation_id)
-        if run_state and run_state.runner_status in active_runner_statuses:
+        if run_state and run_state.runner_status in ACTIVE_RUNNER_STATUSES:
             active.add(simulation.simulation_id)
     return sorted(active)
 
@@ -100,7 +95,7 @@ def _clear_project_graph_reference(project) -> None:
     project.error = None
 
 
-def _project_build_lock(project_id: str) -> threading.Lock:
+def project_lock(project_id: str) -> threading.Lock:
     with _build_locks_guard:
         return _build_locks.setdefault(project_id, threading.Lock())
 
@@ -114,6 +109,30 @@ def _project_has_active_build(project) -> bool:
     return bool(
         task
         and task.status in {TaskStatus.PENDING, TaskStatus.PROCESSING}
+    )
+
+
+ACTIVE_RUNNER_STATUSES = {
+    RunnerStatus.STARTING,
+    RunnerStatus.RUNNING,
+    RunnerStatus.PAUSED,
+    RunnerStatus.STOPPING,
+}
+
+
+def _project_has_active_simulation(project_id: str, simulations: list) -> bool:
+    """项目的模拟是否正在准备、运行，或正在生成报告"""
+    preparing = any(
+        task["metadata"].get("project_id") == project_id
+        and task["status"] in {TaskStatus.PENDING.value, TaskStatus.PROCESSING.value}
+        for task in TaskManager().list_tasks("simulation_prepare")
+    )
+    # 项目重建图谱后，旧模拟仍引用旧图谱，因此不能只检查当前图谱
+    return preparing or any(
+        (state := SimulationRunner.get_run_state(simulation.simulation_id))
+        and state.runner_status in ACTIVE_RUNNER_STATUSES
+        or simulation.graph_id and get_graph_readers(simulation.graph_id)
+        for simulation in simulations
     )
 
 
@@ -163,13 +182,13 @@ def list_projects():
 
 @graph_bp.route('/project/<project_id>', methods=['DELETE'])
 def delete_project(project_id: str):
-    with _project_build_lock(project_id):
+    with project_lock(project_id):
         return _delete_project_impl(project_id)
 
 
 def _delete_project_impl(project_id: str):
     """
-    删除项目
+    删除项目及其图谱、模拟和报告
     """
     project = ProjectManager.get_project(project_id)
     if not project:
@@ -188,10 +207,21 @@ def _delete_project_impl(project_id: str):
         graph_lifecycle_lock(graph_id) if graph_id else nullcontext()
     )
     with graph_guard:
+        manager = SimulationManager()
+        simulations = manager.list_simulations(project_id)
+        if _project_has_active_simulation(project_id, simulations):
+            return jsonify({
+                "success": False,
+                "error": t('api.projectInUse')
+            }), 409
         try:
             _delete_graph_if_present(graph_id)
         except GraphInUseError as error:
             return jsonify({"success": False, "error": str(error)}), 409
+        for simulation in simulations:
+            for report in ReportManager.list_reports(simulation.simulation_id, limit=None):
+                ReportManager.delete_report(report.report_id)
+            manager.delete_simulation(simulation.simulation_id)
         # The local reference remains protected until it is removed, so a new
         # simulation cannot claim the just-deleted graph in between.
         success = ProjectManager.delete_project(project_id)
@@ -210,7 +240,7 @@ def _delete_project_impl(project_id: str):
 
 @graph_bp.route('/project/<project_id>/reset', methods=['POST'])
 def reset_project(project_id: str):
-    with _project_build_lock(project_id):
+    with project_lock(project_id):
         return _reset_project_impl(project_id)
 
 
@@ -451,7 +481,7 @@ def build_graph():
     project_id = data.get("project_id")
     if not project_id:
         return _build_graph_impl()
-    with _project_build_lock(project_id):
+    with project_lock(project_id):
         return _build_graph_impl()
 
 
@@ -676,7 +706,7 @@ def _build_graph_impl():
                 # Publish local project/task terminal state under the same
                 # lifecycle lock used by reset/delete/build claims. This
                 # prevents a deletion from interleaving between the two saves.
-                with _project_build_lock(project_id):
+                with project_lock(project_id):
                     project.status = ProjectStatus.GRAPH_COMPLETED
                     project.error = None
                     ProjectManager.save_project(project)
@@ -699,7 +729,7 @@ def _build_graph_impl():
                 build_logger.error(f"[{task_id}] 图谱构建失败: {str(e)}")
                 build_logger.debug(traceback.format_exc())
                 
-                with _project_build_lock(project_id):
+                with project_lock(project_id):
                     project.status = ProjectStatus.FAILED
                     project.error = str(e)
                     ProjectManager.save_project(project)
@@ -808,7 +838,7 @@ def delete_graph(graph_id: str):
         project_ids = sorted({project.project_id for project in projects})
         with ExitStack() as stack:
             for project_id in project_ids:
-                stack.enter_context(_project_build_lock(project_id))
+                stack.enter_context(project_lock(project_id))
             stack.enter_context(graph_lifecycle_lock(graph_id))
 
             # Re-read under all owning project locks so a concurrent build

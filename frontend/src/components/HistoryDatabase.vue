@@ -65,7 +65,7 @@ const formatDate = (value) => new Date(value).toLocaleString(locale.value, {
 })
 
 const formatStatus = (project) => {
-  if (project.report_id) return t('history.reportReady')
+  if (project.report_status === 'completed') return t('history.reportReady')
   const current = project.current_round || 0
   const total = project.total_rounds || 0
   if (current === 0 || total === 0) return t('history.notStarted')

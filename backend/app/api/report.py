@@ -413,6 +413,7 @@ def get_report(report_id: str):
         }
     """
     try:
+        ReportManager.fail_if_interrupted(report_id)
         report = ReportManager.get_report(report_id)
         
         if not report:
@@ -843,7 +844,7 @@ def check_report_status(simulation_id: str):
         }
     """
     try:
-        report = ReportManager.get_report_by_simulation(simulation_id)
+        report = ReportManager.get_current_report(simulation_id)
         
         has_report = report is not None
         report_status = report.status.value if report else None
@@ -917,6 +918,7 @@ def get_agent_log(report_id: str):
     try:
         from_line = request.args.get('from_line', 0, type=int)
         
+        ReportManager.fail_if_interrupted(report_id)
         log_data = ReportManager.get_agent_log(report_id, from_line=from_line)
         
         return jsonify({

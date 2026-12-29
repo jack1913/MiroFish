@@ -11,6 +11,7 @@ Report Agent服务
 
 import os
 import json
+import threading
 import time
 import re
 from typing import Dict, Any, List, Optional, Callable
@@ -22,6 +23,7 @@ from ..config import Config
 from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
 from ..utils.locale import get_strict_language_instruction, t
+from ..utils.zep_lifecycle import get_graph_readers
 from .zep_tools import (
     ZepToolsService, 
     SearchResult, 
@@ -1957,6 +1959,9 @@ class ReportManager:
     # 报告存储目录
     REPORTS_DIR = os.path.join(Config.UPLOAD_FOLDER, 'reports')
     
+    FINAL_STATUSES = {ReportStatus.COMPLETED, ReportStatus.FAILED}
+    _interrupted_lock = threading.Lock()
+    
     @classmethod
     def _ensure_reports_dir(cls):
         """确保报告根目录存在"""
@@ -2483,9 +2488,11 @@ class ReportManager:
         """保存报告元信息和完整报告"""
         cls._ensure_report_folder(report.report_id)
         
-        # 保存元信息JSON
-        with open(cls._get_report_path(report.report_id), 'w', encoding='utf-8') as f:
+        # 保存元信息JSON（先写临时文件，避免中断或并发读取时文件不完整）
+        path = cls._get_report_path(report.report_id)
+        with open(f"{path}.tmp", 'w', encoding='utf-8') as f:
             json.dump(report.to_dict(), f, ensure_ascii=False, indent=2)
+        os.replace(f"{path}.tmp", path)
         
         # 保存大纲
         if report.outline:
@@ -2553,46 +2560,77 @@ class ReportManager:
     
     @classmethod
     def get_report_by_simulation(cls, simulation_id: str) -> Optional[Report]:
-        """根据模拟ID获取报告"""
-        cls._ensure_reports_dir()
-        
-        for item in os.listdir(cls.REPORTS_DIR):
-            item_path = os.path.join(cls.REPORTS_DIR, item)
-            # 新格式：文件夹
-            if os.path.isdir(item_path):
-                report = cls.get_report(item)
-                if report and report.simulation_id == simulation_id:
-                    return report
-            # 兼容旧格式：JSON文件
-            elif item.endswith('.json'):
-                report_id = item[:-5]
-                report = cls.get_report(report_id)
-                if report and report.simulation_id == simulation_id:
-                    return report
-        
-        return None
+        """获取模拟的报告：优先返回最新的已完成报告，否则返回最新的报告"""
+        reports = cls.list_reports(simulation_id, limit=None)
+        completed = [r for r in reports if r.status == ReportStatus.COMPLETED]
+        return next(iter(completed or reports), None)
     
     @classmethod
-    def list_reports(cls, simulation_id: Optional[str] = None, limit: int = 50) -> List[Report]:
+    def get_current_report(cls, simulation_id: str) -> Optional[Report]:
+        """获取应展示给用户的报告：最新的未失败报告（包括正在生成的），否则最新的报告"""
+        for report in cls.list_reports(simulation_id, limit=None):
+            cls.fail_if_interrupted(report.report_id)
+        reports = cls.list_reports(simulation_id, limit=None)
+        usable = [r for r in reports if r.status != ReportStatus.FAILED]
+        return next(iter(usable or reports), None)
+    
+    @classmethod
+    def fail_if_interrupted(cls, report_id: str) -> None:
+        """
+        将中断的报告标记为失败
+        
+        报告在后台线程中生成，服务器重启后线程不再存在，但保存的状态仍是“生成中”。
+        """
+        report = cls.get_report(report_id)
+        if (
+            report is None
+            or report.status in cls.FINAL_STATUSES
+            or report_id in get_graph_readers(report.graph_id)
+        ):
+            return
+        with cls._interrupted_lock:
+            # 线程先保存最终状态再注销，因此注销后重新读取的状态是可靠的
+            report = cls.get_report(report_id)
+            if report is None or report.status in cls.FINAL_STATUSES:
+                return
+            report.status = ReportStatus.FAILED
+            report.error = t('report.interrupted')
+            cls._drop_partial_log_line(report_id)
+            ReportLogger(report_id).log_error(report.error, "failed")
+            cls.save_report(report)
+    
+    @classmethod
+    def _drop_partial_log_line(cls, report_id: str) -> None:
+        """进程被终止时，最后一行日志可能只写入了一部分"""
+        log_path = cls._get_agent_log_path(report_id)
+        if not os.path.exists(log_path):
+            return
+        with open(log_path, 'rb+') as f:
+            content = f.read()
+            f.truncate(content.rfind(b'\n') + 1)
+    
+    @classmethod
+    def list_reports(cls, simulation_id: Optional[str] = None, limit: Optional[int] = 50) -> List[Report]:
         """列出报告"""
         cls._ensure_reports_dir()
         
         reports = []
         for item in os.listdir(cls.REPORTS_DIR):
-            item_path = os.path.join(cls.REPORTS_DIR, item)
-            # 新格式：文件夹
-            if os.path.isdir(item_path):
-                report = cls.get_report(item)
-                if report:
-                    if simulation_id is None or report.simulation_id == simulation_id:
-                        reports.append(report)
-            # 兼容旧格式：JSON文件
+            # 新格式：文件夹；兼容旧格式：JSON文件
+            if os.path.isdir(os.path.join(cls.REPORTS_DIR, item)):
+                report_id = item
             elif item.endswith('.json'):
                 report_id = item[:-5]
+            else:
+                continue
+            try:
                 report = cls.get_report(report_id)
-                if report:
-                    if simulation_id is None or report.simulation_id == simulation_id:
-                        reports.append(report)
+            except (ValueError, KeyError) as e:
+                # 一个损坏的报告不能让整个列表不可用
+                logger.warning(f"无法读取报告 {report_id}: {e}")
+                continue
+            if report and simulation_id in (None, report.simulation_id):
+                reports.append(report)
         
         # 按创建时间倒序
         reports.sort(key=lambda r: r.created_at, reverse=True)

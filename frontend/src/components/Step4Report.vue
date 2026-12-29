@@ -1,13 +1,24 @@
 <template>
   <div class="wf">
     <div class="wf-body">
-      <template v-if="!outline">
-        <h1>{{ error ? $t('step4.failed') : $t('step4.planning') }}</h1>
-        <p v-if="!error" class="wf-muted">{{ $t('step4.waitText') }}</p>
-        <progress v-if="!error" class="wf-progress"></progress>
+      <div v-if="error" class="wf-problem" role="alert">
+        <strong>{{ $t('step4.failed') }}</strong>
+        {{ error }}
+      </div>
+      <div v-if="error" class="wf-actions">
+        <router-link v-if="simulationId" class="wf-button" :to="{ name: 'SimulationRun', params: { simulationId } }">
+          {{ $t('step4.discussion') }}
+        </router-link>
+        <router-link v-else to="/">{{ $t('step4.home') }}</router-link>
+      </div>
+
+      <template v-if="!outline && !error">
+        <h1>{{ $t('step4.planning') }}</h1>
+        <p class="wf-muted">{{ $t('step4.waitText') }}</p>
+        <progress class="wf-progress"></progress>
       </template>
 
-      <article v-else>
+      <article v-if="outline">
         <h1>{{ outline.title }}</h1>
         <p class="lead">{{ outline.summary }}</p>
 
@@ -51,17 +62,6 @@
           </section>
         </template>
       </article>
-
-      <div v-if="error" class="wf-problem" role="alert">
-        <strong v-if="outline">{{ $t('step4.failed') }}</strong>
-        {{ error }}
-      </div>
-      <div v-if="error" class="wf-actions">
-        <router-link v-if="simulationId" class="wf-button" :to="{ name: 'SimulationRun', params: { simulationId } }">
-          {{ $t('step4.discussion') }}
-        </router-link>
-        <router-link v-else to="/">{{ $t('step4.home') }}</router-link>
-      </div>
 
       <TechnicalLog :logs="systemLogs" />
     </div>
@@ -128,7 +128,9 @@ const poll = async () => {
     failedRequests = 0
   } catch (err) {
     // 报告刚开始生成时文件可能还不存在
-    failedRequests += 1
+    // 服务器重启期间（无响应或网关错误）继续等待
+    const unavailable = !err.response || [502, 503, 504].includes(err.response.status)
+    if (!unavailable) failedRequests += 1
     if (failedRequests >= MAX_FAILED_REQUESTS) error.value = err.message
   }
   if (active && !complete.value && !error.value) timer = setTimeout(poll, POLL_INTERVAL_MS)
@@ -159,6 +161,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.wf-actions + article {
+  margin-top: 40px;
+}
+
 .lead {
   font-size: 1.15rem;
 }

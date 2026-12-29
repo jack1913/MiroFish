@@ -232,6 +232,7 @@
     "showAll": "显示全部（{count}）"
   },
   "api": {
+    "projectInUse": "该项目的模拟或报告仍在处理中。请等待完成后重试。",
     "projectNotFound": "项目不存在: {id}",
     "projectDeleteFailed": "项目不存在或删除失败: {id}",
     "projectDeleted": "项目已删除: {id}",
@@ -390,6 +391,7 @@
     "getReportInfoFailed": "获取报告信息失败: {error}"
   },
   "report": {
+    "interrupted": "服务器重新启动，报告未能完成。请在讨论页面生成新报告。",
     "taskStarted": "报告生成任务开始",
     "planningStart": "开始规划报告大纲",
     "fetchSimContext": "获取模拟上下文信息",

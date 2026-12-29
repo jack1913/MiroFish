@@ -498,6 +498,24 @@ class SimulationManager:
         
         return simulations
     
+    def delete_simulation(self, simulation_id: str) -> None:
+        """删除已结束的模拟：关闭其采访环境，并删除数据目录"""
+        from .simulation_runner import RunnerStatus, SimulationRunner
+        
+        SimulationRunner.close_idle_environment(simulation_id)
+        with SimulationRunner._finalization_lock(simulation_id):
+            run_state = SimulationRunner.get_run_state(simulation_id)
+            if run_state and run_state.runner_status not in {
+                RunnerStatus.IDLE,
+                RunnerStatus.COMPLETED,
+                RunnerStatus.STOPPED,
+                RunnerStatus.FAILED,
+            }:
+                raise RuntimeError(f"模拟仍在运行: {simulation_id}")
+            shutil.rmtree(os.path.join(self.SIMULATION_DATA_DIR, simulation_id))
+            SimulationRunner._run_states.pop(simulation_id, None)
+        self._simulations.pop(simulation_id, None)
+    
     def get_profiles(self, simulation_id: str, platform: str = None) -> List[Dict[str, Any]]:
         """获取模拟的Agent Profile"""
         state = self._load_simulation_state(simulation_id)

@@ -232,6 +232,7 @@
     "showAll": "Show all ({count})"
   },
   "api": {
+    "projectInUse": "A simulation or report of this project is still being worked on. Wait until it finishes and try again.",
     "projectNotFound": "Project not found: {id}",
     "projectDeleteFailed": "Project not found or deletion failed: {id}",
     "projectDeleted": "Project deleted: {id}",
@@ -390,6 +391,7 @@
     "getReportInfoFailed": "Failed to get report info: {error}"
   },
   "report": {
+    "interrupted": "The report was not finished because the server restarted. Create a new report on the discussion screen.",
     "taskStarted": "Report generation task started",
     "planningStart": "Starting report outline planning",
     "fetchSimContext": "Fetching simulation context",

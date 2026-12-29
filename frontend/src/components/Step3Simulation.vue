@@ -20,7 +20,7 @@
         <router-link v-if="phase === 'finished' && reportId" class="wf-button" :to="{ name: 'Report', params: { reportId } }">
           {{ $t('step3.openReport') }}
         </router-link>
-        <button v-if="phase === 'finished'" type="button" :class="reportId ? 'wf-link' : 'wf-button'" :disabled="creatingReport" @click="createReport">
+        <button v-if="phase === 'finished' && !reportInProgress" type="button" :class="reportId ? 'wf-link' : 'wf-button'" :disabled="creatingReport" @click="createReport">
           {{ creatingReport ? $t('step3.creatingReport') : $t(reportId ? 'step3.newReport' : 'step3.createReport') }}
         </button>
         <button v-if="phase === 'running'" type="button" class="wf-link" :disabled="stopping" @click="stop">
@@ -101,6 +101,7 @@ const notice = ref('')
 const stopping = ref(false)
 const creatingReport = ref(false)
 const reportId = ref(null)
+const reportInProgress = ref(false)
 const author = ref('')
 const visibleCount = ref(PAGE)
 
@@ -147,7 +148,8 @@ watch(phase, async (value) => {
   if (value === 'finished') {
     try {
       const { data } = await checkReport(props.simulationId)
-      if (data.report_status === 'completed') reportId.value = data.report_id
+      reportInProgress.value = data.has_report && !['completed', 'failed'].includes(data.report_status)
+      if (data.report_status !== 'failed') reportId.value = data.report_id
     } catch (err) {
       addLog(err.message)
     }
