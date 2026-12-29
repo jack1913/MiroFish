@@ -165,6 +165,23 @@
                   </div>
                 </div>
               </div>
+
+              <!-- 准备文档的 Claude skill -->
+              <div class="skill-help">
+                <div class="skill-row">
+                  <span>{{ $t('home.skillIntro') }}</span>
+                  <a class="skill-download" :href="skillUrl" download>{{ $t('home.skillDownload') }} ↓</a>
+                </div>
+                <details>
+                  <summary>{{ $t('home.skillHowTo') }}</summary>
+                  <ol>
+                    <li>{{ $t('home.skillStep1') }}</li>
+                    <li>{{ $t('home.skillStep2') }}</li>
+                    <li>{{ $t('home.skillStep3') }}</li>
+                    <li>{{ $t('home.skillStep4') }}</li>
+                  </ol>
+                </details>
+              </div>
             </div>
 
             <!-- 分割线 -->
@@ -218,6 +235,8 @@ import HistoryDatabase from '../components/HistoryDatabase.vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 
 const router = useRouter()
+
+const skillUrl = `${import.meta.env.VITE_API_BASE_URL || ''}/api/skill/mirofish-brief.zip`
 
 // 表单数据
 const formData = ref({
@@ -771,6 +790,45 @@ const startSimulation = () => {
   cursor: pointer;
   font-size: 1.2rem;
   color: #999;
+}
+
+.skill-help {
+  margin-top: 15px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #666;
+}
+
+.skill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.skill-download {
+  flex-shrink: 0;
+  padding: 8px 12px;
+  border: 1px solid #000;
+  color: #000;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-decoration: none;
+}
+
+.skill-download:hover {
+  background: #000;
+  color: #FFF;
+}
+
+.skill-help summary {
+  margin-top: 8px;
+  cursor: pointer;
+}
+
+.skill-help ol {
+  margin: 8px 0 0;
+  padding-left: 20px;
 }
 
 .console-divider {

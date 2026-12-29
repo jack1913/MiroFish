@@ -34,6 +34,7 @@ COPY --from=backend /opt/huggingface /opt/huggingface
 COPY --from=backend /app/backend/.venv ./.venv
 COPY backend ./
 COPY locales /app/locales
+COPY skills /app/skills
 COPY --from=frontend /app/frontend/dist /app/frontend/dist
 
 EXPOSE 3000

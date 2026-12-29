@@ -63,6 +63,10 @@ Welcome to visit our online demo environment and experience a prediction simulat
 </table>
 </div>
 
+## 🧩 Preparing a Document with Claude
+
+The home page offers a skill for Claude (**Download skill**) that turns a product description into a document to upload and a matching simulation prompt. Its source is in [`skills/mirofish-brief`](./skills/mirofish-brief/SKILL.md), including [an example](./skills/mirofish-brief/references/example-en.md).
+
 ## 🎬 Demo Videos
 
 ### 1. Wuhan University Public Opinion Simulation + MiroFish Project Introduction
