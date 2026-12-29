@@ -72,16 +72,19 @@ def get_language_instruction() -> str:
 
 
 def get_strict_language_instruction() -> str:
-    """Language instruction for simulated agents, which carry chat memory.
+    """Language rule for prompts whose own text is Chinese.
 
-    An agent that has already answered in another language tends to keep
-    using it, so the plain instruction is not always enough on its own.
+    The short instruction alone is not enough there: with it, a report requested
+    in Polish came out in Chinese. The same goes for simulated agents that have
+    already answered in another language.
     """
     instruction = get_language_instruction()
     if get_locale() == 'zh':
         return instruction
     return (
-        f"IMPORTANT: {instruction} Write every answer in that language, even if "
-        "earlier messages in this conversation or the instructions above are "
-        "in a different language."
+        f"IMPORTANT: {instruction} Write all text in that language, including "
+        "titles and headings, even though these instructions, earlier messages or "
+        "tool results are in another language. Translate what you quote from them. "
+        "Keep names of people, places and organizations, JSON keys, and required "
+        "markers and values exactly as specified."
     )

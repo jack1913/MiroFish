@@ -933,7 +933,7 @@ class ZepToolsService:
 3. 子问题应该与模拟场景相关
 4. 返回JSON格式：{"sub_queries": ["子问题1", "子问题2", ...]}"""
         # Sub-queries are shown in the report's tool panel.
-        system_prompt += f"\n\n{get_language_instruction()}"
+        system_prompt += f"\n\n{get_strict_language_instruction()}"
 
         user_prompt = f"""模拟需求背景：
 {simulation_requirement}
@@ -1449,7 +1449,7 @@ class ZepToolsService:
     "reasoning": "选择理由说明"
 }"""
         # "reasoning" is shown to the user in the report's interview panel.
-        system_prompt += f"\n\n{get_language_instruction()}"
+        system_prompt += f"\n\n{get_strict_language_instruction()}"
 
         user_prompt = f"""采访需求：
 {interview_requirement}
@@ -1512,7 +1512,7 @@ class ZepToolsService:
 6. 直接提问，不要包含背景说明或前缀
 
 返回JSON格式：{"questions": ["问题1", "问题2", ...]}"""
-        system_prompt += f"\n\n{get_language_instruction()}"
+        system_prompt += f"\n\n{get_strict_language_instruction()}"
 
         user_prompt = f"""采访需求：{interview_requirement}
 
@@ -1573,7 +1573,7 @@ class ZepToolsService:
 - {quote_instruction}
 - 可以使用**加粗**标记关键词，但不要使用其他Markdown语法
 
-{get_language_instruction()}"""
+{get_strict_language_instruction()}"""
 
         user_prompt = f"""采访主题：{interview_requirement}
 

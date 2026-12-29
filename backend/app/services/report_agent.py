@@ -21,7 +21,7 @@ from enum import Enum
 from ..config import Config
 from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
-from ..utils.locale import get_language_instruction, t
+from ..utils.locale import get_strict_language_instruction, t
 from .zep_tools import (
     ZepToolsService, 
     SearchResult, 
@@ -1202,7 +1202,7 @@ class ReportAgent:
         if progress_callback:
             progress_callback("planning", 30, t('progress.generatingOutline'))
         
-        system_prompt = f"{PLAN_SYSTEM_PROMPT}\n\n{get_language_instruction()}"
+        system_prompt = f"{PLAN_SYSTEM_PROMPT}\n\n{get_strict_language_instruction()}"
         user_prompt = PLAN_USER_PROMPT_TEMPLATE.format(
             simulation_requirement=self.simulation_requirement,
             total_nodes=context.get('graph_statistics', {}).get('total_nodes', 0),
@@ -1216,7 +1216,10 @@ class ReportAgent:
             response = self.llm.chat_json(
                 messages=[
                     {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
+                    {
+                        "role": "user",
+                        "content": f"{user_prompt}\n\n{get_strict_language_instruction()}",
+                    }
                 ],
                 temperature=0.3
             )
@@ -1298,7 +1301,9 @@ class ReportAgent:
             section_title=section.title,
             tools_description=self._get_tools_description(),
         )
-        system_prompt = f"{system_prompt}\n\n{get_language_instruction()}"
+        # 提示词和工具结果都是中文，所以在每次要求输出时重复语言规则
+        language_rule = get_strict_language_instruction()
+        system_prompt = f"{system_prompt}\n\n{language_rule}"
 
         # 构建用户prompt - 每个已完成章节各传入最大4000字
         if previous_sections:
@@ -1318,7 +1323,7 @@ class ReportAgent:
 
         messages = [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt}
+            {"role": "user", "content": f"{user_prompt}\n\n{language_rule}"}
         ]
         
         # ReACT循环
@@ -1453,7 +1458,7 @@ class ReportAgent:
                         "content": REACT_TOOL_LIMIT_MSG.format(
                             tool_calls_count=tool_calls_count,
                             max_tool_calls=self.MAX_TOOL_CALLS_PER_SECTION,
-                        ),
+                        ) + f"\n\n{language_rule}",
                     })
                     continue
 
@@ -1506,7 +1511,7 @@ class ReportAgent:
                         max_tool_calls=self.MAX_TOOL_CALLS_PER_SECTION,
                         used_tools_str=", ".join(used_tools),
                         unused_hint=unused_hint,
-                    ),
+                    ) + f"\n\n{language_rule}",
                 })
                 continue
 
@@ -1545,7 +1550,7 @@ class ReportAgent:
         
         # 达到最大迭代次数，强制生成内容
         logger.warning(t('report.sectionMaxIter', title=section.title))
-        messages.append({"role": "user", "content": REACT_FORCE_FINAL_MSG})
+        messages.append({"role": "user", "content": f"{REACT_FORCE_FINAL_MSG}\n\n{language_rule}"})
         
         response = self.llm.chat(
             messages=messages,
@@ -1849,7 +1854,7 @@ class ReportAgent:
             report_content=report_content if report_content else "（暂无报告）",
             tools_description=self._get_tools_description(),
         )
-        system_prompt = f"{system_prompt}\n\n{get_language_instruction()}"
+        system_prompt = f"{system_prompt}\n\n{get_strict_language_instruction()}"
 
         # 构建消息
         messages = [{"role": "system", "content": system_prompt}]
@@ -1907,7 +1912,10 @@ class ReportAgent:
             observation = "\n".join([f"[{r['tool']}结果]\n{r['result']}" for r in tool_results])
             messages.append({
                 "role": "user",
-                "content": observation + CHAT_OBSERVATION_SUFFIX
+                "content": (
+                    f"{observation}{CHAT_OBSERVATION_SUFFIX}"
+                    f"\n\n{get_strict_language_instruction()}"
+                )
             })
         
         # 达到最大迭代，获取最终响应
