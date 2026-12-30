@@ -25,9 +25,12 @@ FROM python:3.12-slim-bookworm
 RUN apt-get update \
   && apt-get install -y --no-install-recommends libcairo2 libgomp1 \
   && apt-get clean
+# PyTorch 默认按宿主机核数开线程，而且每个调用线程各开一组。在核数很多的主机
+# （如 Railway）上会超过容器的线程上限，进程直接崩溃（libgomp: Thread creation failed）。
 ENV PATH=/app/backend/.venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
     HF_HOME=/opt/huggingface \
+    OMP_NUM_THREADS=4 \
     PORT=3000
 WORKDIR /app/backend
 COPY --from=backend /opt/huggingface /opt/huggingface
