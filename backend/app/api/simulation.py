@@ -1652,6 +1652,8 @@ def start_simulation():
                 # Re-read both references under the same per-graph lock used
                 # by reset/delete. Keep the lock through updater creation in
                 # start_simulation so check -> claim is atomic.
+                # A new manager, because each one caches what it has read.
+                manager = SimulationManager()
                 refreshed_state = manager.get_simulation(simulation_id)
                 refreshed_project = (
                     ProjectManager.get_project(refreshed_state.project_id)
@@ -1679,6 +1681,22 @@ def start_simulation():
                             "The simulation references an older graph; "
                             "prepare it again before enabling graph memory"
                         ),
+                    }), 409
+                # Starting replaces the graph of the discussion, so it must
+                # not be in use by an earlier start of the same simulation.
+                run_state = SimulationRunner.get_run_state(simulation_id)
+                if (
+                    run_state
+                    and run_state.runner_status in {
+                        RunnerStatus.STARTING,
+                        RunnerStatus.RUNNING,
+                        RunnerStatus.PAUSED,
+                        RunnerStatus.STOPPING,
+                    }
+                ) or ZepGraphMemoryManager.get_updater(simulation_id) is not None:
+                    return jsonify({
+                        "success": False,
+                        "error": t('api.simRunningForceHint')
                     }), 409
                 active_reports = get_graph_readers(
                     refreshed_state.run_graph_id or graph_id

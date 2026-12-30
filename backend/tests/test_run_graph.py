@@ -121,3 +121,50 @@ def test_deleting_a_project_deletes_the_graphs_of_its_discussions(world, monkeyp
     assert _post(graph_api.delete_project, world.project.project_id)[1] == 200
 
     assert sorted(world.calls.deleted) == sorted(["seed", world.calls.started[0]])
+
+
+@pytest.mark.parametrize("status", [
+    RunnerStatus.STARTING, RunnerStatus.RUNNING, RunnerStatus.PAUSED, RunnerStatus.STOPPING,
+])
+def test_a_second_start_leaves_the_graph_of_a_running_discussion_alone(world, status):
+    simulation_id = _simulation(world)
+    SimulationRunner._save_run_state(
+        SimulationRunState(simulation_id=simulation_id, runner_status=status))
+
+    assert _start(simulation_id)[1] == 409
+    assert world.calls.copied == []
+
+
+def test_a_start_waits_until_the_previous_discussion_is_saved(world, monkeypatch):
+    simulation_id = _simulation(world)
+    monkeypatch.setattr(simulation_api.ZepGraphMemoryManager, "get_updater",
+                        classmethod(lambda _cls, _id: object()))
+
+    assert _start(simulation_id)[1] == 409
+    assert world.calls.copied == []
+
+
+def test_a_start_sees_a_graph_created_by_another_request(world, monkeypatch):
+    """The state is read again after waiting for the lock, not from the first read."""
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+    run_graph = world.calls.started[0]
+    original = simulation_api.graph_lifecycle_lock
+
+    # This request read the state before the other one stored the graph's ID.
+    state = SimulationManager().get_simulation(simulation_id)
+    state.run_graph_id = None
+    SimulationManager()._save_simulation_state(state)
+
+    def lock(graph_id):
+        state.run_graph_id = run_graph
+        SimulationManager()._save_simulation_state(state)
+        return original(graph_id)
+
+    monkeypatch.setattr(simulation_api, "graph_lifecycle_lock", lock)
+    simulation_api_readers = {run_graph: ["report-1"]}
+    monkeypatch.setattr(simulation_api, "get_graph_readers",
+                        lambda graph_id: simulation_api_readers.get(graph_id, []))
+
+    assert _start(simulation_id)[1] == 409
+    assert len(world.calls.copied) == 1
