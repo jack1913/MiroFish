@@ -477,6 +477,20 @@ class GraphStore:
 
         return self._run(edges())
 
+    def get_episode_sources(self, graph_id: str) -> dict[str, str]:
+        """Map each stored text to the source description it was added with."""
+
+        self._require_graph(graph_id)
+
+        async def episodes() -> list[Any]:
+            graph = await self._graph(graph_id)
+            return await graph.nodes.episode.get_by_group_ids([graph_id])
+
+        return {
+            episode.uuid: episode.source_description
+            for episode in self._run(episodes())
+        }
+
     def get_node(self, graph_id: str, node_uuid: str) -> EntityNode | None:
         self._require_graph(graph_id)
 

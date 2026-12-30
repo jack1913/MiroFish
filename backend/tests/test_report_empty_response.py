@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.services.report_agent import ReportAgent, ReportOutline, ReportSection
+from app.services.report_evidence import ReportEvidence
 from app.utils.llm_client import LLMClient
 from app.utils.locale import t
 
@@ -32,6 +33,8 @@ def test_empty_replies_never_become_empty_messages_or_sections(finish_reason):
     agent.report_logger = None
     agent.simulation_requirement = "requirement"
     agent.tools = {}
+    agent.baseline = ""
+    agent.evidence = ReportEvidence([], {}, "")
     section = ReportSection(title="Section")
     outline = ReportOutline(title="Title", summary="Summary", sections=[section])
 

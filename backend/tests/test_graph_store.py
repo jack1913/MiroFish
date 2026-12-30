@@ -317,3 +317,19 @@ def test_copying_needs_an_existing_graph(store):
         store.copy_graph("missing", "missing-run")
     with pytest.raises(GraphNotFoundError):
         store.get_nodes("missing-run")
+
+
+def test_a_fact_leads_to_the_texts_it_came_from(store):
+    store.set_ontology("source-seed", ONTOLOGY)
+    add(store, "source-seed", "Person:Anna CRITICIZES Organization:Council.")
+    store.copy_graph("source-seed", "source-run")
+    add(store, "source-run", "Person:Ewa CRITICIZES Organization:Council.",
+        source_description="reddit simulation activity")
+
+    sources = store.get_episode_sources("source-run")
+    origins = {
+        edge.fact: {sources[episode] for episode in edge.episodes}
+        for edge in store.get_edges("source-run")
+    }
+
+    assert sorted(map(sorted, origins.values())) == [["document"], ["reddit simulation activity"]]

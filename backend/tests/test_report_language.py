@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 from app.services.report_agent import ReportAgent, ReportOutline, ReportSection
+from app.services.report_evidence import ReportEvidence
 from app.utils.locale import set_locale
 
 RULE = "Odpowiadaj po polsku."
@@ -23,6 +24,8 @@ def test_report_repeats_the_language_wherever_output_is_requested():
     agent.report_logger = None
     agent.simulation_requirement = "wymaganie"
     agent.tools = {}
+    agent.baseline = ""
+    agent.evidence = ReportEvidence([], {}, "")
     agent._execute_tool = lambda *_args, **_kwargs: "中文结果"
     section = ReportSection(title="Wstęp")
     outline = ReportOutline(title="Raport", summary="Opis", sections=[section])

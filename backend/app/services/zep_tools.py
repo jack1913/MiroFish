@@ -173,11 +173,11 @@ class InsightForgeResult:
     def to_text(self) -> str:
         """转换为详细的文本格式，供LLM理解"""
         text_parts = [
-            f"## 未来预测深度分析",
+            "## 深度分析",
             f"分析问题: {self.query}",
-            f"预测场景: {self.simulation_requirement}",
-            f"\n### 预测数据统计",
-            f"- 相关预测事实: {self.total_facts}条",
+            f"模拟场景: {self.simulation_requirement}",
+            "\n### 数据统计",
+            f"- 相关事实: {self.total_facts}条",
             f"- 涉及实体: {self.total_entities}个",
             f"- 关系链: {self.total_relationships}条"
         ]
@@ -190,9 +190,9 @@ class InsightForgeResult:
         
         # 语义搜索结果
         if self.semantic_facts:
-            text_parts.append(f"\n### 【关键事实】(请在报告中引用这些原文)")
+            text_parts.append(f"\n### 【关键事实】(由图谱归纳，不是任何人的原话，不能作为引文)")
             for i, fact in enumerate(self.semantic_facts, 1):
-                text_parts.append(f"{i}. \"{fact}\"")
+                text_parts.append(f"{i}. {fact}")
         
         # 实体洞察
         if self.entity_insights:
@@ -252,7 +252,7 @@ class PanoramaResult:
     def to_text(self) -> str:
         """转换为文本格式（完整版本，不截断）"""
         text_parts = [
-            f"## 广度搜索结果（未来全景视图）",
+            "## 广度搜索结果",
             f"查询: {self.query}",
             f"\n### 统计信息",
             f"- 总节点数: {self.total_nodes}",
@@ -263,15 +263,15 @@ class PanoramaResult:
         
         # 当前有效的事实（完整输出，不截断）
         if self.active_facts:
-            text_parts.append(f"\n### 【当前有效事实】(模拟结果原文)")
+            text_parts.append(f"\n### 【当前有效事实】(由图谱归纳，不能作为引文)")
             for i, fact in enumerate(self.active_facts, 1):
-                text_parts.append(f"{i}. \"{fact}\"")
+                text_parts.append(f"{i}. {fact}")
         
         # 历史/过期事实（完整输出，不截断）
         if self.historical_facts:
             text_parts.append(f"\n### 【历史/过期事实】(演变过程记录)")
             for i, fact in enumerate(self.historical_facts, 1):
-                text_parts.append(f"{i}. \"{fact}\"")
+                text_parts.append(f"{i}. {fact}")
         
         # 关键实体（完整输出，不截断）
         if self.all_nodes:
@@ -291,7 +291,7 @@ class AgentInterview:
     agent_bio: str  # 简介
     question: str  # 采访问题
     response: str  # 采访回答
-    key_quotes: List[str] = field(default_factory=list)  # 关键引言
+    number: str = ""  # 报告中引用该回答时使用的编号（见 ReportEvidence）
     
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -300,42 +300,14 @@ class AgentInterview:
             "agent_bio": self.agent_bio,
             "question": self.question,
             "response": self.response,
-            "key_quotes": self.key_quotes
+            "number": self.number
         }
     
     def to_text(self) -> str:
-        text = f"**{self.agent_name}** ({self.agent_role})\n"
-        # 显示完整的agent_bio，不截断
+        text = f"[{self.number}] " if self.number else ""
+        text += f"**{self.agent_name}** ({self.agent_role})\n"
         text += f"_简介: {self.agent_bio}_\n\n"
-        text += f"**Q:** {self.question}\n\n"
         text += f"**A:** {self.response}\n"
-        if self.key_quotes:
-            text += "\n**关键引言:**\n"
-            for quote in self.key_quotes:
-                # 清理各种引号
-                clean_quote = quote.replace('\u201c', '').replace('\u201d', '').replace('"', '')
-                clean_quote = clean_quote.replace('\u300c', '').replace('\u300d', '')
-                clean_quote = clean_quote.strip()
-                # 去掉开头的标点
-                while clean_quote and clean_quote[0] in '，,；;：:、。！？\n\r\t ':
-                    clean_quote = clean_quote[1:]
-                # 过滤包含问题编号的垃圾内容（问题1-9）
-                skip = False
-                for d in '123456789':
-                    if f'\u95ee\u9898{d}' in clean_quote:
-                        skip = True
-                        break
-                if skip:
-                    continue
-                # 截断过长内容（按句号截断，而非硬截断）
-                if len(clean_quote) > 150:
-                    dot_pos = clean_quote.find('\u3002', 80)
-                    if dot_pos > 0:
-                        clean_quote = clean_quote[:dot_pos + 1]
-                    else:
-                        clean_quote = clean_quote[:147] + "..."
-                if clean_quote and len(clean_quote) >= 10:
-                    text += f'> "{clean_quote}"\n'
         return text
 
 
@@ -355,11 +327,12 @@ class InterviewResult:
     
     # 选择Agent的理由
     selection_reasoning: str = ""
-    # 整合后的采访摘要
-    summary: str = ""
+    # 采访未能进行时的原因
+    error: str = ""
     
-    # 统计
+    # 统计：asked_count 为提问人数，interviewed_count 只计算给出回答的人
     total_agents: int = 0
+    asked_count: int = 0
     interviewed_count: int = 0
     
     def to_dict(self) -> Dict[str, Any]:
@@ -369,35 +342,26 @@ class InterviewResult:
             "selected_agents": self.selected_agents,
             "interviews": [i.to_dict() for i in self.interviews],
             "selection_reasoning": self.selection_reasoning,
-            "summary": self.summary,
+            "error": self.error,
             "total_agents": self.total_agents,
+            "asked_count": self.asked_count,
             "interviewed_count": self.interviewed_count
         }
     
     def to_text(self) -> str:
         """转换为详细的文本格式，供LLM理解和报告引用"""
+        if self.error:
+            return f"采访未能进行: {self.error}"
+        questions = "\n".join(f"{i}. {q}" for i, q in enumerate(self.interview_questions, 1))
         text_parts = [
-            "## 深度采访报告",
+            "## 采访记录",
             f"**采访主题:** {self.interview_topic}",
-            f"**采访人数:** {self.interviewed_count} / {self.total_agents} 位模拟Agent",
-            "\n### 采访对象选择理由",
-            self.selection_reasoning or "（自动选择）",
-            "\n---",
-            "\n### 采访实录",
+            f"**回答人数:** {self.interviewed_count} / {self.asked_count}（共 {self.total_agents} 个账号）",
+            f"**问题:**\n{questions}",
+            f"**选择理由:** {self.selection_reasoning}",
         ]
-
-        if self.interviews:
-            for i, interview in enumerate(self.interviews, 1):
-                text_parts.append(f"\n#### 采访 #{i}: {interview.agent_name}")
-                text_parts.append(interview.to_text())
-                text_parts.append("\n---")
-        else:
-            text_parts.append("（无采访记录）\n\n---")
-
-        text_parts.append("\n### 采访摘要与核心观点")
-        text_parts.append(self.summary or "（无摘要）")
-
-        return "\n".join(text_parts)
+        text_parts.extend(interview.to_text() for interview in self.interviews)
+        return "\n\n".join(text_parts)
 
 
 class ZepToolsService:
@@ -433,6 +397,20 @@ class ZepToolsService:
             self._llm_client = LLMClient()
         return self._llm_client
     
+    def _label_facts(self, graph_id: str, edges: List[Any]) -> List[str]:
+        """在事实前标明它来自用户的文档还是模拟中的讨论"""
+        sources = self.store.get_episode_sources(graph_id)
+        labelled = []
+        for edge in edges:
+            origins = {
+                "discussion" if "simulation activity" in sources[episode] else "document"
+                for episode in edge.episodes or []
+                if episode in sources
+            }
+            label = "+".join(name for name in ("document", "discussion") if name in origins)
+            labelled.append(f"[{label}] {edge.fact}" if label else edge.fact)
+        return labelled
+    
     def search_graph(
         self, 
         graph_id: str, 
@@ -458,7 +436,7 @@ class ZepToolsService:
         
         results = self.store.search(graph_id, query, limit=limit, scope=scope)
 
-        facts = [edge.fact for edge in results.edges if edge.fact]
+        facts = self._label_facts(graph_id, [edge for edge in results.edges if edge.fact])
         # 节点摘要也算作事实
         facts += [
             f"[{node.name}]: {node.summary}" for node in results.nodes if node.summary
@@ -843,6 +821,7 @@ class ZepToolsService:
             if fact not in seen_facts:
                 all_facts.append(fact)
                 seen_facts.add(fact)
+        all_edges.extend(main_search.edges)
         
         result.semantic_facts = all_facts
         result.total_facts = len(all_facts)
@@ -1006,6 +985,8 @@ class ZepToolsService:
         
         # 获取所有边（包含时间信息）
         all_edges = self.get_all_edges(graph_id, include_temporal=True)
+        stated = [edge for edge in self.store.get_edges(graph_id) if edge.fact]
+        labels = dict(zip((edge.uuid for edge in stated), self._label_facts(graph_id, stated)))
         result.all_edges = all_edges
         result.total_edges = len(all_edges)
         
@@ -1028,11 +1009,11 @@ class ZepToolsService:
                 # 历史/过期事实，添加时间标记
                 valid_at = edge.valid_at or "未知"
                 invalid_at = edge.invalid_at or edge.expired_at or "未知"
-                fact_with_time = f"[{valid_at} - {invalid_at}] {edge.fact}"
+                fact_with_time = f"{labels[edge.uuid]} ({valid_at} - {invalid_at})"
                 historical_facts.append(fact_with_time)
             else:
                 # 当前有效事实
-                active_facts.append(edge.fact)
+                active_facts.append(labels[edge.uuid])
         
         # 基于查询进行相关性排序
         query_lower = query.lower()
@@ -1144,7 +1125,7 @@ class ZepToolsService:
         
         if not profiles:
             logger.warning(t("console.profilesNotFound", simId=simulation_id))
-            result.summary = "未找到可采访的Agent人设文件"
+            result.error = "未找到可采访的Agent人设文件"
             return result
         
         result.total_agents = len(profiles)
@@ -1215,25 +1196,25 @@ class ZepToolsService:
             f"\n\n{get_strict_language_instruction()}"
         )
         
-        # Step 4: 调用真实的采访API（不指定platform，默认双平台同时采访）
+        # Step 4: 调用真实的采访API。每个人在两个平台上各有一份记忆；
+        # 只问一份，否则同一个人会给出两个可能矛盾的回答，费用也加倍
+        platform = self._interview_platform(simulation_id)
+        result.asked_count = len(selected_indices)
         try:
-            # 构建批量采访列表（不指定platform，双平台采访）
             interviews_request = []
             for agent_idx in selected_indices:
                 interviews_request.append({
                     "agent_id": agent_idx,
                     "prompt": optimized_prompt  # 使用优化后的prompt
-                    # 不指定platform，API会在twitter和reddit两个平台都采访
                 })
             
             logger.info(t("console.callingBatchInterviewApi", count=len(interviews_request)))
             
-            # 调用 SimulationRunner 的批量采访方法（不传platform，双平台采访）
             api_result = SimulationRunner.interview_agents_batch(
                 simulation_id=simulation_id,
                 interviews=interviews_request,
-                platform=None,  # 不指定platform，双平台采访
-                timeout=180.0   # 双平台需要更长超时
+                platform=platform,
+                timeout=180.0
             )
             
             logger.info(t("console.interviewApiReturned", count=api_result.get('interviews_count', 0), success=api_result.get('success')))
@@ -1242,102 +1223,57 @@ class ZepToolsService:
             if not api_result.get("success", False):
                 error_msg = api_result.get("error") or t("common.unknownError")
                 logger.warning(t("console.interviewApiReturnedFailure", error=error_msg))
-                result.summary = t("report.interviewApiFailed", error=error_msg)
+                result.error = t("report.interviewApiFailed", error=error_msg)
                 return result
             
             # Step 5: 解析API返回结果，构建AgentInterview对象
-            # 双平台模式返回格式: {"twitter_0": {...}, "reddit_0": {...}, "twitter_1": {...}, ...}
+            # 返回格式: {"reddit_0": {...}, "reddit_1": {...}, ...}
             api_data = api_result.get("result", {})
             results_dict = api_data.get("results", {}) if isinstance(api_data, dict) else {}
             
-            for i, agent_idx in enumerate(selected_indices):
-                agent = selected_agents[i]
-                agent_name = agent.get("realname", agent.get("username", f"Agent_{agent_idx}"))
-                agent_role = agent.get("profession", t("common.unknown"))
-                agent_bio = agent.get("bio", "")
-                
-                # 获取该Agent在两个平台的采访结果
-                twitter_result = results_dict.get(f"twitter_{agent_idx}", {})
-                reddit_result = results_dict.get(f"reddit_{agent_idx}", {})
-                
-                twitter_response = twitter_result.get("response", "")
-                reddit_response = reddit_result.get("response", "")
-
-                # 清理可能的工具调用 JSON 包裹
-                twitter_response = self._clean_tool_call_response(twitter_response)
-                reddit_response = self._clean_tool_call_response(reddit_response)
-
-                # 始终输出双平台标记
-                twitter_text = twitter_response if twitter_response else "（该平台未获得回复）"
-                reddit_text = reddit_response if reddit_response else "（该平台未获得回复）"
-                response_text = f"【Twitter平台回答】\n{twitter_text}\n\n【Reddit平台回答】\n{reddit_text}"
-
-                # 提取关键引言（从两个平台的回答中）
-                import re
-                combined_responses = f"{twitter_response} {reddit_response}"
-
-                # 清理响应文本：去掉标记、编号、Markdown 等干扰
-                clean_text = re.sub(r'#{1,6}\s+', '', combined_responses)
-                clean_text = re.sub(r'\{[^}]*tool_name[^}]*\}', '', clean_text)
-                clean_text = re.sub(r'[*_`|>~\-]{2,}', '', clean_text)
-                clean_text = re.sub(
-                    r'(?:问题|問題|Question\s*)\d+[：:]\s*',
-                    '',
-                    clean_text,
-                    flags=re.IGNORECASE,
+            for agent_idx, agent in zip(selected_indices, selected_agents):
+                response = self._clean_tool_call_response(
+                    results_dict.get(f"{platform}_{agent_idx}", {}).get("response")
                 )
-                clean_text = re.sub(r'【[^】]+】', '', clean_text)
-
-                # 策略1（主）: 提取完整的有实质内容的句子
-                sentences = re.split(r'[。！？]', clean_text)
-                meaningful = [
-                    s.strip() for s in sentences
-                    if 20 <= len(s.strip()) <= 150
-                    and not re.match(r'^[\s\W，,；;：:、]+', s.strip())
-                    and not s.strip().startswith(('{', '问题'))
-                ]
-                meaningful.sort(key=len, reverse=True)
-                key_quotes = [s + "。" for s in meaningful[:3]]
-
-                # 策略2（补充）: 正确配对的中文引号「」内长文本
-                if not key_quotes:
-                    paired = re.findall(r'\u201c([^\u201c\u201d]{15,100})\u201d', clean_text)
-                    paired += re.findall(r'\u300c([^\u300c\u300d]{15,100})\u300d', clean_text)
-                    key_quotes = [q for q in paired if not re.match(r'^[，,；;：:、]', q)][:3]
-                
-                interview = AgentInterview(
-                    agent_name=agent_name,
-                    agent_role=agent_role,
-                    agent_bio=agent_bio[:1000],  # 扩大bio长度限制
+                if not response:
+                    continue
+                result.interviews.append(AgentInterview(
+                    agent_name=self._agent_name(agent, agent_idx),
+                    agent_role=agent.get("profession", t("common.unknown")),
+                    agent_bio=agent.get("bio", "")[:1000],
                     question=combined_prompt,
-                    response=response_text,
-                    key_quotes=key_quotes[:5]
-                )
-                result.interviews.append(interview)
+                    response=response,
+                ))
             
             result.interviewed_count = len(result.interviews)
             
         except ValueError as e:
             # 模拟环境未运行
             logger.warning(t("console.interviewApiCallFailed", error=e))
-            result.summary = t("report.interviewFailed", error=e)
+            result.error = t("report.interviewFailed", error=e)
             return result
         except Exception as e:
             logger.error(t("console.interviewApiCallException", error=e))
             import traceback
             logger.error(traceback.format_exc())
-            result.summary = f"采访过程发生错误：{str(e)}"
+            result.error = str(e)
             return result
-        
-        # Step 6: 生成采访摘要
-        if result.interviews:
-            result.summary = self._generate_interview_summary(
-                interviews=result.interviews,
-                interview_requirement=interview_requirement
-            )
         
         logger.info(t("console.interviewAgentsComplete", count=result.interviewed_count))
         return result
+    
+    @staticmethod
+    def _agent_name(profile: Dict[str, Any], index: int) -> str:
+        # username 带有随机数字后缀，只在没有姓名时使用
+        return profile.get("name") or profile.get("realname") or profile.get("username") or f"Agent_{index}"
+    
+    @staticmethod
+    def _interview_platform(simulation_id: str) -> str:
+        """Reddit 上的账号可以评论，讨论更完整；未启用时使用 Twitter"""
+        from .simulation_manager import SimulationManager
+        
+        state = SimulationManager().get_simulation(simulation_id)
+        return "reddit" if state is None or state.enable_reddit else "twitter"
     
     @staticmethod
     def _clean_tool_call_response(response: str) -> str:
@@ -1428,7 +1364,7 @@ class ZepToolsService:
         for i, profile in enumerate(profiles):
             summary = {
                 "index": i,
-                "name": profile.get("realname", profile.get("username", f"Agent_{i}")),
+                "name": self._agent_name(profile, i),
                 "profession": profile.get("profession", t("common.unknown")),
                 "bio": profile.get("bio", "")[:200],
                 "interested_topics": profile.get("interested_topics", [])
@@ -1471,18 +1407,13 @@ class ZepToolsService:
                 temperature=0.3
             )
             
-            selected_indices = response.get("selected_indices", [])[:max_agents]
+            selected_indices = [
+                index for index in dict.fromkeys(response.get("selected_indices", []))
+                if isinstance(index, int) and 0 <= index < len(profiles)
+            ][:max_agents]
             reasoning = response.get("reasoning", "基于相关性自动选择")
             
-            # 获取选中的Agent完整信息
-            selected_agents = []
-            valid_indices = []
-            for idx in selected_indices:
-                if 0 <= idx < len(profiles):
-                    selected_agents.append(profiles[idx])
-                    valid_indices.append(idx)
-            
-            return selected_agents, valid_indices, reasoning
+            return [profiles[index] for index in selected_indices], selected_indices, reasoning
             
         except Exception as e:
             logger.warning(t("console.llmSelectAgentFailed", error=e))
@@ -1510,6 +1441,7 @@ class ZepToolsService:
 4. 语言自然，像真实采访一样
 5. 每个问题控制在50字以内，简洁明了
 6. 直接提问，不要包含背景说明或前缀
+7. 不要在问题中重复背景里的主张或预期结果，也不要暗示答案；允许受访者表示不关心或没有看法
 
 返回JSON格式：{"questions": ["问题1", "问题2", ...]}"""
         system_prompt += f"\n\n{get_strict_language_instruction()}"
@@ -1540,64 +1472,3 @@ class ZepToolsService:
                 "这件事对您或您所代表的群体有什么影响？",
                 "您认为应该如何解决或改进这个问题？"
             ]
-    
-    def _generate_interview_summary(
-        self,
-        interviews: List[AgentInterview],
-        interview_requirement: str
-    ) -> str:
-        """生成采访摘要"""
-        
-        if not interviews:
-            return "未完成任何采访"
-        
-        # 收集所有采访内容
-        interview_texts = []
-        for interview in interviews:
-            interview_texts.append(f"【{interview.agent_name}（{interview.agent_role}）】\n{interview.response[:500]}")
-        
-        quote_instruction = "引用受访者原话时使用中文引号「」" if get_locale() == 'zh' else 'Use quotation marks "" when quoting interviewees'
-        system_prompt = f"""你是一个专业的新闻编辑。请根据多位受访者的回答，生成一份采访摘要。
-
-摘要要求：
-1. 提炼各方主要观点
-2. 指出观点的共识和分歧
-3. 突出有价值的引言
-4. 客观中立，不偏袒任何一方
-5. 控制在1000字内
-
-格式约束（必须遵守）：
-- 使用纯文本段落，用空行分隔不同部分
-- 不要使用Markdown标题（如#、##、###）
-- 不要使用分割线（如---、***）
-- {quote_instruction}
-- 可以使用**加粗**标记关键词，但不要使用其他Markdown语法
-
-{get_strict_language_instruction()}"""
-
-        user_prompt = f"""采访主题：{interview_requirement}
-
-采访内容：
-{"".join(interview_texts)}
-
-请生成采访摘要。"""
-
-        try:
-            summary = self.llm.chat(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.3,
-                max_tokens=800
-            )
-            return summary
-            
-        except Exception as e:
-            logger.warning(t("console.generateInterviewSummaryFailed", error=e))
-            # 降级：简单拼接
-            return t(
-                "report.interviewedList",
-                count=len(interviews),
-                names=", ".join(i.agent_name for i in interviews),
-            )

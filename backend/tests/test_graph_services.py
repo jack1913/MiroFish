@@ -37,6 +37,9 @@ EDGES = [
 
 
 class FakeStore:
+    def get_episode_sources(self, _graph_id):
+        return {"episode": "MiroFish source document chunk"}
+
     def __init__(self):
         self.calls = []
 
@@ -114,7 +117,8 @@ def test_report_search_returns_facts_and_node_summaries():
     edges = tools.search_graph("graph", "who works where", limit=7)
     nodes = tools.search_graph("graph", "who works where", scope="nodes")
 
-    assert edges.facts == ["alice WORKS_AT acme", "acme BUILDS product"]
+    assert edges.facts == [
+        "[document] alice WORKS_AT acme", "[document] acme BUILDS product"]
     assert edges.edges[0]["uuid"] == "in"
     assert nodes.facts == ["[Alice]: Engineer"]
     assert [item["name"] for item in nodes.nodes] == ["Alice", "Acme"]

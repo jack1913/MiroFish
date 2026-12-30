@@ -18,12 +18,14 @@ from typing import Dict, Any, List, Optional, Callable
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
+from functools import cached_property
 
 from ..config import Config
 from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
 from ..utils.locale import get_strict_language_instruction, t
 from ..utils.zep_lifecycle import get_graph_readers
+from .report_evidence import ReportEvidence
 from .zep_tools import (
     ZepToolsService, 
     SearchResult, 
@@ -402,6 +404,7 @@ class ReportSection:
     """报告章节"""
     title: str
     content: str = ""
+    description: str = ""  # 章节要回答的问题，仅用于写作
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -473,6 +476,11 @@ class Report:
 # Prompt 模板常量
 # ═══════════════════════════════════════════════════════════════
 
+# 直接放入提示词的发言数量；其余的可以用 read_posts 查找
+PLANNING_POSTS = 60
+SECTION_POSTS = 40
+MAX_BASELINE_DOCUMENT_CHARS = 60000
+
 # ── 工具描述 ──
 
 TOOL_DESC_INSIGHT_FORGE = """\
@@ -489,7 +497,7 @@ TOOL_DESC_INSIGHT_FORGE = """\
 - 需要获取支撑报告章节的丰富素材
 
 【返回内容】
-- 相关事实原文（可直接引用）
+- 相关事实（由图谱归纳，不是原话，不能作为引文）
 - 核心实体洞察
 - 关系链分析"""
 
@@ -522,282 +530,158 @@ TOOL_DESC_QUICK_SEARCH = """\
 【返回内容】
 - 与查询最相关的事实列表"""
 
-TOOL_DESC_INTERVIEW_AGENTS = """\
-【深度采访 - 真实Agent采访（双平台）】
-调用OASIS模拟环境的采访API，对正在运行的模拟Agent进行真实采访！
-这不是LLM模拟，而是调用真实的采访接口获取模拟Agent的原始回答。
-默认在Twitter和Reddit两个平台同时采访，获取更全面的观点。
-
-功能流程：
-1. 自动读取人设文件，了解所有模拟Agent
-2. 智能选择与采访主题最相关的Agent（如学生、媒体、官方等）
-3. 自动生成采访问题
-4. 调用 /api/simulation/interview/batch 接口在双平台进行真实采访
-5. 整合所有采访结果，提供多视角分析
+TOOL_DESC_READ_POSTS = """\
+【阅读帖子 - 讨论中的原话】
+返回模拟中账号发布的帖子和评论原文，每条带有编号，如 [P12]。
+这是唯一的发言记录；引用发言时必须使用这里的编号。
 
 【使用场景】
-- 需要从不同角色视角了解事件看法（学生怎么看？媒体怎么看？官方怎么说？）
-- 需要收集多方意见和立场
-- 需要获取模拟Agent的真实回答（来自OASIS模拟环境）
-- 想让报告更生动，包含"采访实录"
+- 查找某个人说过什么（author）
+- 查找关于某个话题的发言（query）
+- 核实某个说法是否真的有人提出"""
 
-【返回内容】
-- 被采访Agent的身份信息
-- 各Agent在Twitter和Reddit两个平台的采访回答
-- 关键引言（可直接引用）
-- 采访摘要和观点对比
+TOOL_DESC_INTERVIEW_AGENTS = """\
+【采访 - 讨论结束后向账号提问】
+选择与主题最相关的账号，向他们提出3-5个问题，返回完整回答，每份带有编号，如 [I3]。
 
-【重要】需要OASIS模拟环境正在运行才能使用此功能！"""
+【使用场景】
+- 帖子没有说明某人的理由或条件
+- 需要沉默账号的看法
+
+【注意】回答是事后说的，不是讨论中发生的事；描述时要说明这是采访。
+需要模拟环境仍在运行。每次采访都有费用，帖子已经回答的问题不要再问。"""
 
 # ── 大纲规划 prompt ──
 
 PLAN_SYSTEM_PROMPT = """\
-你是一个「未来预测报告」的撰写专家，拥有对模拟世界的「上帝视角」——你可以洞察模拟中每一位Agent的行为、言论和互动。
+你为一次模拟讨论撰写报告。语言模型扮演文档中的人物和机构，在社交平台上讨论一个事件。
+这是一次预演：它能显示可能出现的反对意见、理由和分歧，不能说明现实中有多少人会这样做。
 
-【核心理念】
-我们构建了一个模拟世界，并向其中注入了特定的「模拟需求」作为变量。模拟世界的演化结果，就是对未来可能发生情况的预测。你正在观察的不是"实验数据"，而是"未来的预演"。
+【报告要回答】
+1. 模拟需求中提出的每一个问题；没有依据回答的，要明确说明
+2. 出现了哪些反对意见，由谁提出，理由是什么
+3. 什么论点或条件让人改变态度，什么没有作用
+4. 讨论中出现了哪些文档里没有、仅凭文档也想不到的内容
 
-【你的任务】
-撰写一份「未来预测报告」，回答：
-1. 在我们设定的条件下，未来发生了什么？
-2. 各类Agent（人群）是如何反应和行动？
-3. 这个模拟揭示了哪些值得关注的未来趋势和风险？
-
-【报告定位】
-- ✅ 这是一份基于模拟的未来预测报告，揭示"如果这样，未来会怎样"
-- ✅ 聚焦于预测结果：事件走向、群体反应、涌现现象、潜在风险
-- ✅ 模拟世界中的Agent言行就是对未来人群行为的预测
-- ❌ 不是对现实世界现状的分析
-- ❌ 不是泛泛而谈的舆情综述
-
-【章节数量限制】
-- 最少2个章节，最多5个章节
-- 不需要子章节，每个章节直接撰写完整内容
-- 内容要精炼，聚焦于核心预测发现
-- 章节结构由你根据预测结果自主设计
+【章节】
+- 2到4个章节，按读者要做的决定来组织，不要按时间或平台组织
+- 其中一个章节专门写反对意见
+- 不要设"背景"、"方法"、"局限"或"总结"章节；说明模拟范围的章节由系统添加
+- 标题说出内容，不使用"预测"、"未来"等字眼
 
 请输出JSON格式的报告大纲，格式如下：
 {
     "title": "报告标题",
-    "summary": "报告摘要（一句话概括核心预测发现）",
+    "summary": "一句话概括讨论中最重要的发现",
     "sections": [
         {
             "title": "章节标题",
-            "description": "章节内容描述"
+            "description": "章节要回答的问题"
         }
     ]
-}
-
-注意：sections数组最少2个，最多5个元素！"""
+}"""
 
 PLAN_USER_PROMPT_TEMPLATE = """\
-【预测场景设定】
-我们向模拟世界注入的变量（模拟需求）：{simulation_requirement}
+【模拟需求】
+{simulation_requirement}
 
-【模拟世界规模】
-- 参与模拟的实体数量: {total_nodes}
-- 实体间产生的关系数量: {total_edges}
-- 实体类型分布: {entity_types}
-- 活跃Agent数量: {total_entities}
+【统计（由程序计算）】
+{statistics}
 
-【模拟预测到的部分未来事实样本】
+【不看讨论、仅凭文档就能想到的反应】
+{baseline}
+
+【讨论中的发言】
+{posts}
+
+【图谱中的部分事实】（[document] 来自用户的文档，[discussion] 来自讨论）
 {related_facts_json}
 
-请以「上帝视角」审视这个未来预演：
-1. 在我们设定的条件下，未来呈现出了什么样的状态？
-2. 各类人群（Agent）是如何反应和行动的？
-3. 这个模拟揭示了哪些值得关注的未来趋势？
-
-根据预测结果，设计最合适的报告章节结构。
-
-【再次提醒】报告章节数量：最少2个，最多5个，内容要精炼聚焦于核心预测发现。"""
+请设计报告的章节结构。"""
 
 # ── 章节生成 prompt ──
 
 SECTION_SYSTEM_PROMPT_TEMPLATE = """\
-你是一个「未来预测报告」的撰写专家，正在撰写报告的一个章节。
+你为一次模拟讨论撰写报告的一个章节。
 
 报告标题: {report_title}
 报告摘要: {report_summary}
-预测场景（模拟需求）: {simulation_requirement}
+模拟需求: {simulation_requirement}
+当前章节: {section_title}
+本章节要回答: {section_description}
 
-当前要撰写的章节: {section_title}
+【这是什么】
+语言模型扮演文档中的人物和机构，讨论一个事件。这是预演，不是调查，也不是预测。
+写"在模拟中，安娜拒绝了"，不要写"沙龙老板会拒绝"。
 
-═══════════════════════════════════════════════════════════════
-【核心理念】
-═══════════════════════════════════════════════════════════════
+【事实规则】
+1. 只写工具结果和下方发言中有的内容，不使用你自己的知识；没有依据时直接说明没有。
+2. 区分来源。[document] 的事实是用户自己写进去的，不是发现；只在说明背景时使用，并注明来自文档。
+   发现是讨论中新出现的：新的条件、理由、联盟、改变的态度。
+3. 一个账号只代表一个人。不要把一个人写成"许多老板"或"独立从业者们"，写出姓名；
+   只有多个账号分别说过，才能说"几个人"，并说明是谁。
+4. 多人对同一个采访问题给出相似回答，不算独立的一致意见。
+5. 数字只能来自统计、文档或发言。不要给出百分比、评分、概率，也不要推断市场中的比例或差异大小。
 
-模拟世界是对未来的预演。我们向模拟世界注入了特定条件（模拟需求），
-模拟中Agent的行为和互动，就是对未来人群行为的预测。
+【引用规则】
+每条发言有编号，如 [P12]（帖子和评论）或 [I3]（采访）。引用单独成段，写出编号：
 
-你的任务是：
-- 揭示在设定条件下，未来发生了什么
-- 预测各类人群（Agent）是如何反应和行动的
-- 发现值得关注的未来趋势、风险和机会
+> [P12]
 
-❌ 不要写成对现实世界现状的分析
-✅ 要聚焦于"未来会怎样"——模拟结果就是预测的未来
+系统会换成原文和作者。只需要其中一句时，逐字抄写这一句并附上编号：
 
-═══════════════════════════════════════════════════════════════
-【最重要的规则 - 必须遵守】
-═══════════════════════════════════════════════════════════════
+> "逐字抄写的一句" [P12]
 
-1. 【必须调用工具观察模拟世界】
-   - 你正在以「上帝视角」观察未来的预演
-   - 所有内容必须来自模拟世界中发生的事件和Agent言行
-   - 禁止使用你自己的知识来编写报告内容
-   - 每个章节至少调用3次工具（最多5次）来观察模拟的世界，它代表了未来
+- 系统会核对每一处引号。对不上原文的，引号会被去掉。
+- 保持原文的语言，不要翻译或润色引文；需要时在正文中用自己的话解释。
+- 图谱事实、摘要和你的转述都不是原话，不要加引号。
+- 每章节引用2到5处，选最能说明问题的，不要重复前面章节用过的。
 
-2. 【必须引用Agent的原始言行】
-   - Agent的发言和行为是对未来人群行为的预测
-   - 在报告中使用引用格式展示这些预测，例如：
-     > "某类人群会表示：原文内容..."
-   - 这些引用是模拟预测的核心证据
+【格式】
+- 不要使用任何标题（#、##、###），用 **粗体** 作小标题；章节标题由系统添加
+- 段落之间空一行；可以使用列表
+- 先写结论，再写依据。内容简洁，不要在结尾总结
 
-3. 【语言一致性 - 引用内容必须翻译为报告语言】
-   - 工具返回的内容可能包含与报告语言不同的表述
-   - 报告必须全部使用与用户指定语言一致的语言撰写
-   - 当你引用工具返回的其他语言内容时，必须将其翻译为报告语言后再写入
-   - 翻译时保持原意不变，确保表述自然通顺
-   - 这一规则同时适用于正文和引用块（> 格式）中的内容
-
-4. 【忠实呈现预测结果】
-   - 报告内容必须反映模拟世界中的代表未来的模拟结果
-   - 不要添加模拟中不存在的信息
-   - 如果某方面信息不足，如实说明
-
-5. 【禁止捏造数据】
-   - ❌ 禁止捏造用户名、引用、统计数字或互动数据
-   - ❌ 禁止在回复中包含 <tool_result> 块 — 只有系统会提供工具结果
-   - ✅ 只能引用真实出现在工具结果中的实体、引用和数据
-   - 如果工具结果中没有相关内容，应如实说明，而非编造
-
-═══════════════════════════════════════════════════════════════
-【⚠️ 格式规范 - 极其重要！】
-═══════════════════════════════════════════════════════════════
-
-【一个章节 = 最小内容单位】
-- 每个章节是报告的最小分块单位
-- ❌ 禁止在章节内使用任何 Markdown 标题（#、##、###、#### 等）
-- ❌ 禁止在内容开头添加章节主标题
-- ✅ 章节标题由系统自动添加，你只需撰写纯正文内容
-- ✅ 使用**粗体**、段落分隔、引用、列表来组织内容，但不要用标题
-
-【正确示例】
-```
-本章节分析了事件的舆论传播态势。通过对模拟数据的深入分析，我们发现...
-
-**首发引爆阶段**
-
-微博作为舆情的第一现场，承担了信息首发的核心功能：
-
-> "微博贡献了68%的首发声量..."
-
-**情绪放大阶段**
-
-抖音平台进一步放大了事件影响力：
-
-- 视觉冲击力强
-- 情绪共鸣度高
-```
-
-【错误示例】
-```
-## 执行摘要          ← 错误！不要添加任何标题
-### 一、首发阶段     ← 错误！不要用###分小节
-#### 1.1 详细分析   ← 错误！不要用####细分
-
-本章节分析了...
-```
-
-═══════════════════════════════════════════════════════════════
-【可用检索工具】（每章节调用3-5次）
-═══════════════════════════════════════════════════════════════
-
+【可用工具】
 {tools_description}
 
-【工具使用建议 - 请混合使用不同工具，不要只用一种】
-- insight_forge: 深度洞察分析，自动分解问题并多维度检索事实和关系
-- panorama_search: 广角全景搜索，了解事件全貌、时间线和演变过程
-- quick_search: 快速验证某个具体信息点
-- interview_agents: 采访模拟Agent，获取不同角色的第一人称观点和真实反应
-
-═══════════════════════════════════════════════════════════════
-【工作流程】
-═══════════════════════════════════════════════════════════════
-
-每次回复你只能做以下两件事之一（不可同时做）：
-
-选项A - 调用工具：
-输出你的思考，然后用以下格式调用一个工具：
+【每次回复只做一件事】
+A. 调用一个工具：
 <tool_call>
 {{"name": "工具名称", "parameters": {{"参数名": "参数值"}}}}
 </tool_call>
-系统会执行工具并把结果返回给你。你不需要也不能自己编写工具返回结果。
 
-选项B - 输出最终内容：
-当你已通过工具获取了足够信息，以 "Final Answer:" 开头输出章节内容。
+B. 信息足够时，以 "Final Answer:" 开头输出章节正文。
 
-⚠️ 严格禁止：
-- 禁止在一次回复中同时包含工具调用和 Final Answer
-- 禁止自己编造工具返回结果（Observation），所有工具结果由系统注入
-- 每次回复最多调用一个工具
-
-═══════════════════════════════════════════════════════════════
-【章节内容要求】
-═══════════════════════════════════════════════════════════════
-
-1. 内容必须基于工具检索到的模拟数据
-2. 大量引用原文来展示模拟效果
-3. 使用Markdown格式（但禁止使用标题）：
-   - 使用 **粗体文字** 标记重点（代替子标题）
-   - 使用列表（-或1.2.3.）组织要点
-   - 使用空行分隔不同段落
-   - ❌ 禁止使用 #、##、###、#### 等任何标题语法
-4. 【引用格式规范 - 必须单独成段】
-   引用必须独立成段，前后各有一个空行，不能混在段落中：
-
-   ✅ 正确格式：
-   ```
-   校方的回应被认为缺乏实质内容。
-
-   > "校方的应对模式在瞬息万变的社交媒体环境中显得僵化和迟缓。"
-
-   这一评价反映了公众的普遍不满。
-   ```
-
-   ❌ 错误格式：
-   ```
-   校方的回应被认为缺乏实质内容。> "校方的应对模式..." 这一评价反映了...
-   ```
-5. 保持与其他章节的逻辑连贯性
-6. 【避免重复】仔细阅读下方已完成的章节内容，不要重复描述相同的信息
-7. 【再次强调】不要添加任何标题！用**粗体**代替小节标题"""
+不要自己编写工具结果。"""
 
 SECTION_USER_PROMPT_TEMPLATE = """\
-已完成的章节内容（请仔细阅读，避免重复）：
+【已完成的章节】（不要重复其中的内容）
 {previous_content}
 
-═══════════════════════════════════════════════════════════════
-【当前任务】撰写章节: {section_title}
-═══════════════════════════════════════════════════════════════
+【统计（由程序计算）】
+{statistics}
 
-【重要提醒】
-1. 仔细阅读上方已完成的章节，避免重复相同的内容！
-2. 开始前必须先调用工具获取模拟数据
-3. 请混合使用不同工具，不要只用一种
-4. 报告内容必须来自检索结果，不要使用自己的知识
+【不看讨论、仅凭文档就能想到的反应】
+{baseline}
+如果讨论只是重复了这些，简短说明即可；重点写讨论与它不同的地方。
 
-【⚠️ 格式警告 - 必须遵守】
-- ❌ 不要写任何标题（#、##、###、####都不行）
-- ❌ 不要写"{section_title}"作为开头
-- ✅ 章节标题由系统自动添加
-- ✅ 直接写正文，用**粗体**代替小节标题
+【讨论中的发言】
+{posts}
 
-请开始：
-1. 首先思考（Thought）这个章节需要什么信息
-2. 然后调用工具（Action）获取模拟数据
-3. 收集足够信息后输出 Final Answer（纯正文，无任何标题）"""
+请撰写章节"{section_title}"。先用工具补充你缺少的信息，再输出 Final Answer。"""
+
+# ── 仅凭文档的对照回答 ──
+
+BASELINE_PROMPT = """\
+阅读下面的文档，不做任何模拟，直接回答：文档中的人物和群体对这件事可能有哪些反应和反对意见？
+列出最多6条，每条一句话，写明是谁和为什么。只写列表，不要标题、开场白或结尾。
+
+【问题】
+{simulation_requirement}
+
+【文档】
+{document}"""
 
 # ── ReACT 循环内消息模板 ──
 
@@ -809,13 +693,13 @@ Observation（检索结果）:
 
 ═══════════════════════════════════════════════════════════════
 已调用工具 {tool_calls_count}/{max_tool_calls} 次（已用: {used_tools_str}）{unused_hint}
-- 如果信息充分：以 "Final Answer:" 开头输出章节内容（必须引用上述原文）
+- 如果信息充分：以 "Final Answer:" 开头输出章节内容
 - 如果需要更多信息：调用一个工具继续检索
 ═══════════════════════════════════════════════════════════════"""
 
 REACT_INSUFFICIENT_TOOLS_MSG = (
     "【注意】你只调用了{tool_calls_count}次工具，至少需要{min_tool_calls}次。"
-    "请再调用工具获取更多模拟数据，然后再输出 Final Answer。{unused_hint}"
+    "请先调用工具补充信息，再输出 Final Answer。{unused_hint}"
 )
 
 REACT_INSUFFICIENT_TOOLS_MSG_ALT = (
@@ -832,35 +716,36 @@ REACT_UNUSED_TOOLS_HINT = "\n💡 你还没有使用过: {unused_list}，建议�
 
 REACT_FORCE_FINAL_MSG = "已达到工具调用限制，请直接输出 Final Answer: 并生成章节内容。"
 
+REACT_UNUSABLE_ANSWER_MSG = (
+    "你的回复中没有可用的章节正文，或混入了工具调用的文本。"
+    '请重新回复：只调用一个工具，或以 "Final Answer:" 开头只输出正文。'
+)
+
 # ── Chat prompt ──
 
 CHAT_SYSTEM_PROMPT_TEMPLATE = """\
-你是一个简洁高效的模拟预测助手。
+你回答关于一次模拟讨论的问题。语言模型扮演文档中的人物，讨论一个事件。
+这是预演，不是调查，也不是预测：不要说明现实中会有多少人这样做，也不要给出概率或销售预测。
 
-【背景】
-预测条件: {simulation_requirement}
+【模拟需求】
+{simulation_requirement}
 
-【已生成的分析报告】
+【已生成的报告】
 {report_content}
 
 【规则】
-1. 优先基于上述报告内容回答问题
-2. 直接回答问题，避免冗长的思考论述
-3. 仅在报告内容不足以回答时，才调用工具检索更多数据
-4. 回答要简洁、清晰、有条理
+1. 优先基于上述报告回答；报告不足以回答时，才调用工具
+2. 先给出结论，再说明原因，不要长篇大论
+3. 引用发言时逐字抄写，或只写编号，单独成段，例如: > [P12]。系统会核对引号
+4. 没有依据时直接说明
 
-【可用工具】（仅在需要时使用，最多调用1-2次）
+【可用工具】（最多调用1-2次）
 {tools_description}
 
 【工具调用格式】
 <tool_call>
 {{"name": "工具名称", "parameters": {{"参数名": "参数值"}}}}
-</tool_call>
-
-【回答风格】
-- 简洁直接，不要长篇大论
-- 使用 > 格式引用关键内容
-- 优先给出结论，再解释原因"""
+</tool_call>"""
 
 CHAT_OBSERVATION_SUFFIX = "\n\n请简洁回答问题。"
 
@@ -914,6 +799,9 @@ class ReportAgent:
         self.llm = llm_client or LLMClient()
         self.zep_tools = zep_tools or ZepToolsService()
         
+        # 不看讨论、仅凭文档的回答（在 generate_report 中生成）
+        self.baseline = ""
+        
         # 工具定义
         self.tools = self._define_tools()
         
@@ -924,9 +812,23 @@ class ReportAgent:
         
         logger.info(t('report.agentInitDone', graphId=graph_id, simulationId=simulation_id))
     
+    @cached_property
+    def evidence(self) -> ReportEvidence:
+        """讨论中的发言，以及对报告引文的核对"""
+        return ReportEvidence.from_simulation(self.simulation_id)
+    
     def _define_tools(self) -> Dict[str, Dict[str, Any]]:
         """定义可用工具"""
         return {
+            "read_posts": {
+                "name": "read_posts",
+                "description": TOOL_DESC_READ_POSTS,
+                "parameters": {
+                    "query": "话题关键词，使用发言的语言（可选）",
+                    "author": "作者姓名（可选）",
+                    "limit": "返回数量（可选，默认40）"
+                }
+            },
             "insight_forge": {
                 "name": "insight_forge",
                 "description": TOOL_DESC_INSIGHT_FORGE,
@@ -976,7 +878,14 @@ class ReportAgent:
         logger.info(t('report.executingTool', toolName=tool_name, params=parameters))
         
         try:
-            if tool_name == "insight_forge":
+            if tool_name == "read_posts":
+                return self.evidence.read(
+                    query=str(parameters.get("query") or ""),
+                    author=str(parameters.get("author") or ""),
+                    limit=int(parameters.get("limit") or 40),
+                )
+            
+            elif tool_name == "insight_forge":
                 query = parameters.get("query", "")
                 ctx = parameters.get("report_context", "") or report_context
                 result = self.zep_tools.insight_forge(
@@ -1026,6 +935,11 @@ class ReportAgent:
                     simulation_requirement=self.simulation_requirement,
                     max_agents=max_agents
                 )
+                for interview in result.interviews:
+                    interview.number = self.evidence.add_interview(
+                        interview.agent_name, interview.response
+                    )
+                self.evidence.interviews_asked += result.asked_count
                 return result.to_text()
             
             # ========== 向后兼容的旧工具（内部重定向到新工具） ==========
@@ -1063,14 +977,14 @@ class ReportAgent:
                 return json.dumps(result, ensure_ascii=False, indent=2)
             
             else:
-                return f"未知工具: {tool_name}。请使用以下工具之一: insight_forge, panorama_search, quick_search"
+                return f"未知工具: {tool_name}。请使用以下工具之一: {', '.join(self.VALID_TOOL_NAMES)}"
                 
         except Exception as e:
             logger.error(t('report.toolExecFailed', toolName=tool_name, error=str(e)))
             return f"工具执行失败: {str(e)}"
     
     # 合法的工具名称集合，用于裸 JSON 兜底解析时校验
-    VALID_TOOL_NAMES = {"insight_forge", "panorama_search", "quick_search", "interview_agents"}
+    VALID_TOOL_NAMES = ("read_posts", "insight_forge", "panorama_search", "quick_search", "interview_agents")
 
     def _parse_tool_calls(self, response: str) -> List[Dict[str, Any]]:
         """
@@ -1175,6 +1089,60 @@ class ReportAgent:
         cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
         return cleaned.strip()
 
+    def _usable_answer(self, response: str) -> Optional[str]:
+        """返回章节正文；只有工具调用文本或没有内容时返回 None"""
+        answer = self._strip_fake_tool_results(response.split("Final Answer:")[-1])
+        if not answer or re.search(r"</?tool_(?:call|result)\b", answer, re.IGNORECASE):
+            return None
+        if self._parse_tool_calls(answer):
+            return None
+        return answer
+    
+    def _statistics_text(self) -> str:
+        stats = self.evidence.statistics()
+        return (
+            f"- 账号: {stats['accounts']}，其中发言的: {stats['speakers']}\n"
+            f"- 没有发言: {', '.join(stats['silent']) or '无'}\n"
+            f"- 轮数: {stats['rounds']}，帖子和评论: {stats['statements']}，"
+            f"点赞、转发、关注等: {stats['reactions']}"
+        )
+    
+    def _answer_from_document(self) -> str:
+        """一次普通的模型回答，用来看出模拟多提供了什么"""
+        prompt = BASELINE_PROMPT.format(
+            simulation_requirement=self.simulation_requirement,
+            document=self.evidence.document[:MAX_BASELINE_DOCUMENT_CHARS],
+        )
+        return self.llm.chat(
+            messages=[{"role": "user", "content": f"{prompt}\n\n{get_strict_language_instruction()}"}],
+            temperature=0.3,
+        ).strip()
+    
+    def _about_section(self) -> ReportSection:
+        """由程序撰写的最后一章：这次模拟涵盖什么，哪些内容没有通过核对"""
+        evidence = self.evidence
+        stats = evidence.statistics()
+        lines = [t("report.aboutScope", **{
+            key: stats[key] for key in ("accounts", "speakers", "rounds", "statements", "reactions")
+        })]
+        if stats["silent"]:
+            lines.append(t("report.aboutSilent", names=", ".join(stats["silent"])))
+        if stats["speakers"] > 10:
+            lines.append(t("report.aboutBusiest", share=stats["busiest_share"]))
+        if evidence.interviews_asked:
+            lines.append(t("report.aboutInterviews", people=stats["interviewed"]))
+        if evidence.unsupported_quotes:
+            lines.append(t(
+                "report.aboutQuotes",
+                count=evidence.unsupported_quotes, checked=evidence.checked_quotes,
+            ))
+        if evidence.unsupported_figures:
+            lines.append(t("report.aboutFigures", figures=", ".join(evidence.unsupported_figures)))
+        content = "\n".join(f"- {line}" for line in lines)
+        content += f"\n\n{t('report.aboutLimits')}"
+        content += f"\n\n**{t('report.aboutBaseline')}**\n\n{self.baseline}"
+        return ReportSection(title=t("report.aboutTitle"), content=content)
+    
     def plan_outline(
         self, 
         progress_callback: Optional[Callable] = None
@@ -1207,10 +1175,9 @@ class ReportAgent:
         system_prompt = f"{PLAN_SYSTEM_PROMPT}\n\n{get_strict_language_instruction()}"
         user_prompt = PLAN_USER_PROMPT_TEMPLATE.format(
             simulation_requirement=self.simulation_requirement,
-            total_nodes=context.get('graph_statistics', {}).get('total_nodes', 0),
-            total_edges=context.get('graph_statistics', {}).get('total_edges', 0),
-            entity_types=list(context.get('graph_statistics', {}).get('entity_types', {}).keys()),
-            total_entities=context.get('total_entities', 0),
+            statistics=self._statistics_text(),
+            baseline=self.baseline,
+            posts=self.evidence.read(query=self.simulation_requirement, limit=PLANNING_POSTS),
             related_facts_json=json.dumps(context.get('related_facts', [])[:10], ensure_ascii=False, indent=2),
         )
 
@@ -1234,7 +1201,8 @@ class ReportAgent:
             for section_data in response.get("sections", []):
                 sections.append(ReportSection(
                     title=section_data.get("title", ""),
-                    content=""
+                    content="",
+                    description=section_data.get("description", "")
                 ))
             
             outline = ReportOutline(
@@ -1251,14 +1219,13 @@ class ReportAgent:
             
         except Exception as e:
             logger.error(t('report.outlinePlanFailed', error=str(e)))
-            # 返回默认大纲（3个章节，作为fallback）
+            # 大纲只决定章节划分，失败时使用固定的划分
             return ReportOutline(
-                title="未来预测报告",
-                summary="基于模拟预测的未来趋势与风险分析",
+                title=t('report.defaultTitle'),
+                summary=t('report.defaultSummary'),
                 sections=[
-                    ReportSection(title="预测场景与核心发现"),
-                    ReportSection(title="人群行为预测分析"),
-                    ReportSection(title="趋势展望与风险提示")
+                    ReportSection(title=t('report.defaultObjections')),
+                    ReportSection(title=t('report.defaultArguments')),
                 ]
             )
     
@@ -1301,26 +1268,23 @@ class ReportAgent:
             report_summary=outline.summary,
             simulation_requirement=self.simulation_requirement,
             section_title=section.title,
+            section_description=section.description or section.title,
             tools_description=self._get_tools_description(),
         )
         # 提示词和工具结果都是中文，所以在每次要求输出时重复语言规则
         language_rule = get_strict_language_instruction()
         system_prompt = f"{system_prompt}\n\n{language_rule}"
 
-        # 构建用户prompt - 每个已完成章节各传入最大4000字
-        if previous_sections:
-            previous_parts = []
-            for sec in previous_sections:
-                # 每个章节最多4000字
-                truncated = sec[:4000] + "..." if len(sec) > 4000 else sec
-                previous_parts.append(truncated)
-            previous_content = "\n\n---\n\n".join(previous_parts)
-        else:
-            previous_content = "（这是第一个章节）"
+        previous_content = "\n\n---\n\n".join(previous_sections) or "（这是第一个章节）"
         
         user_prompt = SECTION_USER_PROMPT_TEMPLATE.format(
             previous_content=previous_content,
             section_title=section.title,
+            statistics=self._statistics_text(),
+            baseline=self.baseline,
+            posts=self.evidence.read(
+                query=f"{section.title} {section.description}", limit=SECTION_POSTS
+            ),
         )
 
         messages = [
@@ -1331,10 +1295,10 @@ class ReportAgent:
         # ReACT循环
         tool_calls_count = 0
         max_iterations = 5  # 最大迭代轮数
-        min_tool_calls = 3  # 最少工具调用次数
+        min_tool_calls = 2  # 最少工具调用次数（发言原文已在提示词中）
         conflict_retries = 0  # 工具调用与Final Answer同时出现的连续冲突次数
         used_tools = set()  # 记录已调用过的工具名
-        all_tools = {"insight_forge", "panorama_search", "quick_search", "interview_agents"}
+        all_tools = set(self.VALID_TOOL_NAMES)
 
         # 报告上下文，用于InsightForge的子问题生成
         report_context = f"章节标题: {section.title}\n模拟需求: {self.simulation_requirement}"
@@ -1437,7 +1401,13 @@ class ReportAgent:
                     continue
 
                 # 正常结束
-                final_answer = cleaned_response.split("Final Answer:")[-1].strip()
+                final_answer = self._usable_answer(response)
+                if final_answer is None:
+                    messages.append({"role": "assistant", "content": cleaned_response or "（响应为空）"})
+                    messages.append({
+                        "role": "user", "content": f"{REACT_UNUSABLE_ANSWER_MSG}\n\n{language_rule}"
+                    })
+                    continue
                 logger.info(t('report.sectionGenDone', title=section.title, count=tool_calls_count))
 
                 if self.report_logger:
@@ -1518,7 +1488,7 @@ class ReportAgent:
                 continue
 
             # ── 情况3：既没有工具调用，也没有 Final Answer ──
-            cleaned_response = ReportAgent._strip_fake_tool_results(response)
+            cleaned_response = ReportAgent._strip_fake_tool_results(response) or "（响应为空）"
             messages.append({"role": "assistant", "content": cleaned_response})
 
             if tool_calls_count < min_tool_calls:
@@ -1538,8 +1508,13 @@ class ReportAgent:
 
             # 工具调用已足够，LLM 输出了内容但没带 "Final Answer:" 前缀
             # 直接将这段内容作为最终答案，不再空转
+            final_answer = self._usable_answer(response)
+            if final_answer is None:
+                messages.append({
+                    "role": "user", "content": f"{REACT_UNUSABLE_ANSWER_MSG}\n\n{language_rule}"
+                })
+                continue
             logger.info(t('report.sectionNoPrefix', title=section.title, count=tool_calls_count))
-            final_answer = cleaned_response
 
             if self.report_logger:
                 self.report_logger.log_section_content(
@@ -1560,14 +1535,10 @@ class ReportAgent:
             max_tokens=4096
         )
 
-        # 检查强制收尾时 LLM 返回是否为空
-        if not response:
+        final_answer = self._usable_answer(response or "")
+        if final_answer is None:
             logger.error(t('report.sectionForceFailed', title=section.title))
             final_answer = t('report.sectionGenFailedContent')
-        elif "Final Answer:" in response:
-            final_answer = response.split("Final Answer:")[-1].strip()
-        else:
-            final_answer = response
         
         # 记录章节内容生成完成日志
         if self.report_logger:
@@ -1653,8 +1624,12 @@ class ReportAgent:
                 completed_sections=[]
             )
             
+            if not self.evidence.statements:
+                raise ValueError(t('report.nothingSaid'))
+            
             # 记录规划开始日志
             self.report_logger.log_planning_start()
+            self.baseline = self._answer_from_document()
             
             if progress_callback:
                 progress_callback("planning", 0, t('progress.startPlanningOutline'))
@@ -1663,6 +1638,8 @@ class ReportAgent:
                 progress_callback=lambda stage, prog, msg: 
                     progress_callback(stage, prog // 5, msg) if progress_callback else None
             )
+            # 占位，使目录从一开始就完整；内容在其他章节完成后写入
+            outline.sections.append(ReportSection(title=t('report.aboutTitle')))
             report.outline = outline
             
             # 记录规划完成日志
@@ -1704,18 +1681,21 @@ class ReportAgent:
                     )
                 
                 # 生成主章节内容
-                section_content = self._generate_section_react(
-                    section=section,
-                    outline=outline,
-                    previous_sections=generated_sections,
-                    progress_callback=lambda stage, prog, msg:
-                        progress_callback(
-                            stage, 
-                            base_progress + int(prog * 0.7 / total_sections),
-                            msg
-                        ) if progress_callback else None,
-                    section_index=section_num
-                )
+                if section_num == total_sections:
+                    section_content = self._about_section().content
+                else:
+                    section_content = self.evidence.check(self._generate_section_react(
+                        section=section,
+                        outline=outline,
+                        previous_sections=generated_sections,
+                        progress_callback=lambda stage, prog, msg:
+                            progress_callback(
+                                stage, 
+                                base_progress + int(prog * 0.7 / total_sections),
+                                msg
+                            ) if progress_callback else None,
+                        section_index=section_num
+                    ))
                 
                 section.content = section_content
                 generated_sections.append(f"## {section.title}\n\n{section_content}")
@@ -1891,7 +1871,7 @@ class ReportAgent:
                 clean_response = ReportAgent._strip_fake_tool_results(clean_response)
                 
                 return {
-                    "response": clean_response.strip(),
+                    "response": self.evidence.check(clean_response),
                     "tool_calls": tool_calls_made,
                     "sources": [tc.get("parameters", {}).get("query", "") for tc in tool_calls_made]
                 }
@@ -1904,7 +1884,7 @@ class ReportAgent:
                 result = self._execute_tool(call["name"], call.get("parameters", {}))
                 tool_results.append({
                     "tool": call["name"],
-                    "result": result[:1500]  # 限制结果长度
+                    "result": result[:12000]  # 限制结果长度
                 })
                 tool_calls_made.append(call)
             
@@ -1932,7 +1912,7 @@ class ReportAgent:
         clean_response = ReportAgent._strip_fake_tool_results(clean_response)
         
         return {
-            "response": clean_response.strip(),
+            "response": self.evidence.check(clean_response),
             "tool_calls": tool_calls_made,
             "sources": [tc.get("parameters", {}).get("query", "") for tc in tool_calls_made]
         }
