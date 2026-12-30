@@ -1541,6 +1541,8 @@ class SimulationRunner:
             "twitter_simulation.db",  # Twitter 平台数据库
             "reddit_simulation.db",   # Reddit 平台数据库
             "env_status.json",        # 环境状态文件
+            "poll_before.json",       # 讨论前后同一问题的回答
+            "poll_after.json",
         ]
         
         # 要删除的目录列表（包含动作日志）

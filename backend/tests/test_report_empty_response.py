@@ -34,6 +34,7 @@ def test_empty_replies_never_become_empty_messages_or_sections(finish_reason):
     agent.simulation_requirement = "requirement"
     agent.tools = {}
     agent.baseline = ""
+    agent.poll = None
     agent.evidence = ReportEvidence([], {}, "")
     section = ReportSection(title="Section")
     outline = ReportOutline(title="Title", summary="Summary", sections=[section])

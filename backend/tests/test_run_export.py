@@ -64,3 +64,13 @@ def test_one_file_holds_everything_needed_to_check_a_report(simulation_id):
 
 def test_an_unknown_simulation_is_not_found(simulation_id):
     assert _get("/api/simulation/sim_missing/export").status_code == 404
+
+
+def test_the_file_holds_the_counted_answers(simulation_id, monkeypatch):
+    from app.services import run_export
+
+    monkeypatch.setattr(run_export, "poll_results", lambda _id: {"question": "Would you pay 49?"})
+
+    text = _get(f"/api/simulation/{simulation_id}/export").get_data(as_text=True)
+
+    assert "# PART: Same question before and after" in text and "Would you pay 49?" in text

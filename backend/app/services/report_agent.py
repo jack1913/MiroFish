@@ -25,6 +25,7 @@ from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
 from ..utils.locale import get_strict_language_instruction, t
 from ..utils.zep_lifecycle import get_graph_readers
+from .discussion_plan import poll_results
 from .report_evidence import ReportEvidence
 from .zep_tools import (
     ZepToolsService, 
@@ -820,6 +821,11 @@ class ReportAgent:
         """讨论中的发言，以及对报告引文的核对"""
         return ReportEvidence.from_simulation(self.simulation_id)
     
+    @cached_property
+    def poll(self) -> Optional[Dict[str, Any]]:
+        """讨论前后同一问题的答案数量"""
+        return poll_results(self.simulation_id)
+    
     def _define_tools(self) -> Dict[str, Dict[str, Any]]:
         """定义可用工具"""
         return {
@@ -1103,12 +1109,38 @@ class ReportAgent:
     
     def _statistics_text(self) -> str:
         stats = self.evidence.statistics()
+        poll = ""
+        if self.poll:
+            rows = [f"{row['option']}: {row['before']} → {row['after']}" for row in self.poll["options"]]
+            rows += [f"{c['name']} 改变了选择: {c['before']} → {c['after']}" for c in self.poll["changes"]]
+            poll = f"\n- 讨论前后向所有人提出的问题“{self.poll['question']}”（人数，前 → 后）:\n  " + "\n  ".join(rows)
         return (
             f"- 账号: {stats['accounts']}，其中发言的: {stats['speakers']}\n"
             f"- 没有发言: {', '.join(stats['silent']) or '无'}\n"
             f"- 轮数: {stats['rounds']}，帖子和评论: {stats['statements']}，"
             f"点赞、转发、关注等: {stats['reactions']}"
-        )
+        ) + poll
+    
+    def _poll_section(self) -> str:
+        """答案数量表格和改变了选择的人"""
+        def cell(text: str) -> str:
+            return text.replace("|", "\\|").replace("\n", " ")
+        
+        poll = self.poll
+        rows = poll["options"] + [
+            {"option": t("report.pollUnsure"), **poll["unsure"]},
+            {"option": t("report.pollUnclear"), **poll["unclear"]},
+        ]
+        lines = [
+            f"**{t('report.pollTitle')}**", "", cell(poll["question"]), "",
+            f"| {t('report.pollAnswer')} | {t('report.pollBefore')} | {t('report.pollAfter')} |",
+            "|---|---|---|",
+        ]
+        lines += [f"| {cell(row['option'])} | {row['before']} | {row['after']} |" for row in rows]
+        if poll["changes"]:
+            lines += ["", t("report.pollChanges"), ""]
+            lines += [f"- {c['name']}: {c['before']} → {c['after']}" for c in poll["changes"]]
+        return "\n".join(lines + ["", t("report.pollCaution")])
     
     def _answer_from_document(self) -> str:
         """一次普通的模型回答，用来看出模拟多提供了什么"""
@@ -1145,6 +1177,8 @@ class ReportAgent:
             lines.append(t("report.aboutFigures", figures=", ".join(evidence.unsupported_figures)))
         lines.append(t("report.aboutReferences"))
         content = "\n".join(f"- {line}" for line in lines)
+        if self.poll:
+            content += f"\n\n{self._poll_section()}"
         content += f"\n\n{t('report.aboutLimits')}"
         content += f"\n\n**{t('report.aboutBaseline')}**\n\n{self.baseline}"
         return ReportSection(title=t("report.aboutTitle"), content=content)

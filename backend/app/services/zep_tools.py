@@ -1136,7 +1136,8 @@ class ZepToolsService:
             profiles=profiles,
             interview_requirement=interview_requirement,
             simulation_requirement=simulation_requirement,
-            max_agents=max_agents
+            max_agents=max_agents,
+            excluded=self._excluded_agents(simulation_id)
         )
         
         result.selected_agents = selected_agents
@@ -1268,6 +1269,15 @@ class ZepToolsService:
         return profile.get("name") or profile.get("realname") or profile.get("username") or f"Agent_{index}"
     
     @staticmethod
+    def _excluded_agents(simulation_id: str) -> frozenset:
+        from .simulation_manager import SimulationManager
+        
+        config = SimulationManager().get_simulation_config(simulation_id) or {}
+        return frozenset(
+            agent["agent_id"] for agent in config.get("agent_configs", []) if agent.get("excluded")
+        )
+    
+    @staticmethod
     def _interview_platform(simulation_id: str) -> str:
         """Reddit 上的账号可以评论，讨论更完整；未启用时使用 Twitter"""
         from .simulation_manager import SimulationManager
@@ -1347,10 +1357,11 @@ class ZepToolsService:
         profiles: List[Dict[str, Any]],
         interview_requirement: str,
         simulation_requirement: str,
-        max_agents: int
+        max_agents: int,
+        excluded: frozenset = frozenset()
     ) -> tuple:
         """
-        使用LLM选择要采访的Agent
+        使用LLM选择要采访的Agent（excluded: 用户排除的账号，没有参加讨论）
         
         Returns:
             tuple: (selected_agents, selected_indices, reasoning)
@@ -1361,7 +1372,9 @@ class ZepToolsService:
         
         # 构建Agent摘要列表
         agent_summaries = []
-        for i, profile in enumerate(profiles):
+        available = [i for i in range(len(profiles)) if i not in excluded]
+        for i in available:
+            profile = profiles[i]
             summary = {
                 "index": i,
                 "name": self._agent_name(profile, i),
@@ -1409,7 +1422,7 @@ class ZepToolsService:
             
             selected_indices = [
                 index for index in dict.fromkeys(response.get("selected_indices", []))
-                if isinstance(index, int) and 0 <= index < len(profiles)
+                if index in available
             ][:max_agents]
             reasoning = response.get("reasoning", "基于相关性自动选择")
             
@@ -1418,9 +1431,8 @@ class ZepToolsService:
         except Exception as e:
             logger.warning(t("console.llmSelectAgentFailed", error=e))
             # 降级：选择前N个
-            selected = profiles[:max_agents]
-            indices = list(range(min(max_agents, len(profiles))))
-            return selected, indices, "使用默认选择策略"
+            indices = available[:max_agents]
+            return [profiles[i] for i in indices], indices, "使用默认选择策略"
     
     def _generate_interview_questions(
         self,

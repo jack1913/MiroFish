@@ -9,7 +9,8 @@ from app.services import report_agent as module
 from app.services.report_agent import ReportAgent, ReportManager, ReportStatus
 from app.services.report_evidence import ReportEvidence
 from app.services.simulation_runner import AgentAction
-from app.services.zep_tools import InterviewResult, ZepToolsService
+from app.services.simulation_manager import SimulationManager
+from app.services.zep_tools import ZepToolsService
 from app.utils.locale import t
 
 TOOL = '<tool_call>{"name": "quick_search", "parameters": {"query": "price"}}</tool_call>'
@@ -172,10 +173,12 @@ def test_facts_say_whether_they_come_from_the_document_or_the_discussion(monkeyp
     assert '"Anna' not in text  # a fact is a summary, not somebody's words
 
 
-def _interview(monkeypatch, results, selected):
+def _interview(monkeypatch, results, selected, config=None):
     from app.services import simulation_runner
 
     asked = []
+    monkeypatch.setattr(SimulationManager, "get_simulation", lambda *_: None)
+    monkeypatch.setattr(SimulationManager, "get_simulation_config", lambda *_: config)
     service = _tools(monkeypatch)
     service._llm_client = Model(
         {"selected_indices": selected, "reasoning": "?"}, {"questions": ["Why?"]})
@@ -265,3 +268,28 @@ def test_the_closing_section_explains_references(monkeypatch, tmp_path):
 
     assert "She doubts it [P1]." in text
     assert t("report.aboutReferences") in text
+
+
+POLL = {
+    "question": "Would you pay 49?",
+    "options": [{"option": "Yes", "before": 3, "after": 1}, {"option": "No", "before": 0, "after": 2}],
+    "unsure": {"before": 1, "after": 0}, "unclear": {"before": 0, "after": 1},
+    "changes": [{"name": "Anna Nowak", "before": "Yes", "after": "No", "reason": "B) Too much."}],
+}
+
+
+def test_the_report_shows_the_counted_answers_and_the_writer_knows_them(monkeypatch, tmp_path):
+    monkeypatch.setattr(module, "poll_results", lambda _id: POLL)
+    text, model = _report(monkeypatch, tmp_path, TOOL, TOOL, "Final Answer: Done.")
+
+    closing = text[text.index(f"## {t('report.aboutTitle')}"):]
+    assert "| Yes | 3 | 1 |" in closing and "| No | 0 | 2 |" in closing
+    assert "Anna Nowak: Yes → No" in closing
+    assert "Yes: 3 → 1" in model.requests[1] and "Yes: 3 → 1" in model.requests[2]
+
+
+def test_people_who_were_left_out_are_not_interviewed(monkeypatch):
+    _, asked = _interview(monkeypatch, {"reddit_1": {"response": "No."}}, [0, 1], {
+        "agent_configs": [{"agent_id": 0, "excluded": True}, {"agent_id": 1}]})
+
+    assert asked == [1]

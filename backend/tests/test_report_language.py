@@ -25,6 +25,7 @@ def test_report_repeats_the_language_wherever_output_is_requested():
     agent.simulation_requirement = "wymaganie"
     agent.tools = {}
     agent.baseline = ""
+    agent.poll = None
     agent.evidence = ReportEvidence([], {}, "")
     agent._execute_tool = lambda *_args, **_kwargs: "中文结果"
     section = ReportSection(title="Wstęp")

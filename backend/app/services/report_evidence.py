@@ -100,7 +100,8 @@ class ReportEvidence:
         config = manager.get_simulation_config(simulation_id) or {}
         return cls(
             SimulationRunner.get_all_actions(simulation_id),
-            {agent["agent_id"]: agent["entity_name"] for agent in config.get("agent_configs", [])},
+            {agent["agent_id"]: agent["entity_name"] for agent in config.get("agent_configs", [])
+             if not agent.get("excluded")},
             ProjectManager.get_extracted_text(simulation.project_id) or "",
         )
 

@@ -236,6 +236,14 @@
     "showAll": "显示全部（{count}）"
   },
   "api": {
+    "planQuestionMissing": "请填写问题。",
+    "planOptions": "请提供 2 到 {max} 个不同的选项。",
+    "planExcluded": "至少需要两个人参加。",
+    "planEvent": "每个事件都需要内容、一位参加者，以及 1 到 {rounds} 之间的轮次。",
+    "variantName": "请为这个版本命名。",
+    "variantPosts": "每条开场帖子都需要内容。",
+    "variantSame": "请至少修改一条开场帖子，否则两个版本完全相同。",
+    "askPeople": "请至少选择一位参加者。",
     "projectInUse": "该项目的模拟或报告仍在处理中。请等待完成后重试。",
     "projectNotFound": "项目不存在: {id}",
     "projectDeleteFailed": "项目不存在或删除失败: {id}",
@@ -395,6 +403,15 @@
     "getReportInfoFailed": "获取报告信息失败: {error}"
   },
   "report": {
+    "pollTitle": "讨论前后的同一个问题",
+    "pollAnswer": "答案",
+    "pollBefore": "之前",
+    "pollAfter": "之后",
+    "pollUnclear": "没有明确答案",
+    "pollChanges": "改变了答案的人：",
+    "pollCaution": "这些是模拟账号的数量，不是市场份额。请看谁改变了、为什么改变。细小的差异可能只是偶然。",
+    "pollUnsure": "不知道，或与我无关",
+    "pollInstruction": "选择最符合你的一个答案。先写出它的字母，例如“B)”，再用一两句话说明理由。",
     "nothingSaid": "这次讨论中没有人发言，因此没有可以报告的内容。请增加轮数后重新运行。",
     "aboutTitle": "这次模拟涵盖什么",
     "aboutScope": "{accounts} 个账号中有 {speakers} 个发言。{rounds} 轮中共有 {statements} 条帖子和评论、{reactions} 次互动。",

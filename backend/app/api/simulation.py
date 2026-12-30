@@ -12,6 +12,7 @@ from . import simulation_bp
 from .graph import project_lock
 from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
+from ..services import discussion_plan
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
 from ..services.run_export import export_run
@@ -1835,6 +1836,81 @@ def stop_simulation():
 
 
 # ============== 实时状态监控接口 ==============
+
+def _plan_response(simulation_id: str, action):
+    """执行 action 并把已知的错误转换为响应"""
+    try:
+        return jsonify({"success": True, "data": action()})
+    except LookupError:
+        return jsonify({
+            "success": False,
+            "error": t('api.simulationNotFound', id=simulation_id)
+        }), 404
+    except ValueError as error:
+        return jsonify({"success": False, "error": str(error)}), 400
+
+
+@simulation_bp.route('/<simulation_id>/plan', methods=['POST'])
+def save_discussion_plan(simulation_id: str):
+    """
+    保存讨论计划，覆盖之前的计划
+    
+    请求（JSON）：
+        {
+            "excluded": [3],                         // 不参加的账号
+            "events": [{"round": 5, "poster_agent_id": 0, "content": "..."}],
+            "poll": {"question": "...", "options": ["...", "..."]}   // 或 null
+        }
+    """
+    data = request.get_json() or {}
+    run_state = SimulationRunner.get_run_state(simulation_id)
+    if run_state and run_state.runner_status in {
+        RunnerStatus.STARTING,
+        RunnerStatus.RUNNING,
+        RunnerStatus.PAUSED,
+        RunnerStatus.STOPPING,
+    }:
+        return jsonify({"success": False, "error": t('api.simRunningForceHint')}), 409
+    return _plan_response(simulation_id, lambda: discussion_plan.save_plan(
+        simulation_id,
+        excluded=data.get('excluded') or [],
+        events=data.get('events') or [],
+        poll=data.get('poll'),
+        prepare_prompt=optimize_interview_prompt,
+    ))
+
+
+@simulation_bp.route('/<simulation_id>/variant', methods=['POST'])
+def create_message_variant(simulation_id: str):
+    """用相同的人物创建另一个版本: {"name": "B", "posts": ["每条开场帖子的新内容"]}"""
+    data = request.get_json() or {}
+    return _plan_response(simulation_id, lambda: discussion_plan.create_variant(
+        simulation_id, data.get('name'), data.get('posts')
+    ).to_simple_dict())
+
+
+@simulation_bp.route('/<simulation_id>/compare', methods=['GET'])
+def compare_message_variants(simulation_id: str):
+    """比较同一批人物的所有版本"""
+    return _plan_response(simulation_id, lambda: {
+        "versions": discussion_plan.compare_versions(simulation_id)
+    })
+
+
+@simulation_bp.route('/<simulation_id>/ask', methods=['POST'])
+def ask_people(simulation_id: str):
+    """讨论后提问: {"question": "...", "options": [], "agent_ids": [0, 1]}，有选项时统计答案"""
+    data = request.get_json() or {}
+    if not SimulationRunner.check_env_alive(simulation_id):
+        return jsonify({"success": False, "error": t('api.envNotRunning')}), 400
+    return _plan_response(simulation_id, lambda: discussion_plan.ask_people(
+        simulation_id,
+        question=data.get('question'),
+        options=data.get('options') or [],
+        agent_ids=data.get('agent_ids') or [],
+        prepare_prompt=optimize_interview_prompt,
+    ))
+
 
 @simulation_bp.route('/<simulation_id>/export', methods=['GET'])
 def export_simulation(simulation_id: str):

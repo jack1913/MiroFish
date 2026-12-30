@@ -52,6 +52,10 @@ class SimulationState:
     # 本次讨论写入的图谱副本；开始讨论时创建
     run_graph_id: Optional[str] = None
     
+    # 同一批人物、不同开场帖子的版本：原始模拟的 ID 和用户起的名称
+    variant_of: Optional[str] = None
+    variant_name: str = ""
+    
     # 平台启用状态
     enable_twitter: bool = True
     enable_reddit: bool = True
@@ -88,6 +92,8 @@ class SimulationState:
             "project_id": self.project_id,
             "graph_id": self.graph_id,
             "run_graph_id": self.run_graph_id,
+            "variant_of": self.variant_of,
+            "variant_name": self.variant_name,
             "enable_twitter": self.enable_twitter,
             "enable_reddit": self.enable_reddit,
             "status": self.status.value,
@@ -121,6 +127,8 @@ class SimulationState:
             "project_id": self.project_id,
             "graph_id": self.graph_id,
             "run_graph_id": self.run_graph_id,
+            "variant_of": self.variant_of,
+            "variant_name": self.variant_name,
             "status": self.status.value,
             "entities_count": self.entities_count,
             "profiles_count": self.profiles_count,
@@ -192,6 +200,8 @@ class SimulationManager:
             project_id=data.get("project_id", ""),
             graph_id=data.get("graph_id", ""),
             run_graph_id=data.get("run_graph_id"),
+            variant_of=data.get("variant_of"),
+            variant_name=data.get("variant_name", ""),
             enable_twitter=data.get("enable_twitter", True),
             enable_reddit=data.get("enable_reddit", True),
             status=SimulationStatus(data.get("status", "created")),

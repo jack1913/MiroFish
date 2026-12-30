@@ -236,6 +236,14 @@
     "showAll": "Show all ({count})"
   },
   "api": {
+    "planQuestionMissing": "Write the question.",
+    "planOptions": "Give 2 to {max} different answers to choose from.",
+    "planExcluded": "At least two people must take part.",
+    "planEvent": "Every event needs a text, a person who takes part, and a round from 1 to {rounds}.",
+    "variantName": "Give this version a name.",
+    "variantPosts": "Every opening post needs a text.",
+    "variantSame": "Change at least one opening post. Otherwise both versions are the same.",
+    "askPeople": "Choose at least one person who took part.",
     "projectInUse": "A simulation or report of this project is still being worked on. Wait until it finishes and try again.",
     "projectNotFound": "Project not found: {id}",
     "projectDeleteFailed": "Project not found or deletion failed: {id}",
@@ -395,6 +403,15 @@
     "getReportInfoFailed": "Failed to get report info: {error}"
   },
   "report": {
+    "pollTitle": "The same question before and after the discussion",
+    "pollAnswer": "Answer",
+    "pollBefore": "Before",
+    "pollAfter": "After",
+    "pollUnclear": "No clear answer",
+    "pollChanges": "Who changed their answer:",
+    "pollCaution": "These are counts of simulated accounts, not shares of a market. Look at who changed and why. Small differences can be chance.",
+    "pollUnsure": "I don't know, or it does not concern me",
+    "pollInstruction": "Choose the one answer that fits you best. Begin with its letter, for example \"B)\". Then give your reason in one or two sentences.",
     "nothingSaid": "Nobody said anything in this discussion, so there is nothing to report. Run it again with more rounds.",
     "aboutTitle": "What this simulation covers",
     "aboutScope": "{speakers} of {accounts} accounts spoke. In {rounds} rounds they wrote {statements} posts and comments and gave {reactions} reactions.",

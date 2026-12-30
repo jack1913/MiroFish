@@ -5,6 +5,7 @@ import os
 from typing import Any, Dict, List
 
 from ..models.project import ProjectManager
+from .discussion_plan import poll_results
 from .report_agent import ReportManager
 from .report_evidence import ReportEvidence
 from .simulation_manager import SimulationManager
@@ -49,9 +50,11 @@ def export_run(simulation_id: str) -> str:
     project = ProjectManager.get_project(simulation.project_id)
     evidence = ReportEvidence.from_simulation(simulation_id)
     report = ReportManager.get_report_by_simulation(simulation_id)
+    poll = poll_results(simulation_id)
     sections = {
         "Simulation prompt": project.simulation_requirement if project else "",
         "Numbers counted by the program": json.dumps(evidence.statistics(), ensure_ascii=False, indent=2),
+        "Same question before and after": json.dumps(poll, ensure_ascii=False, indent=2) if poll else "",
         "Report": report.markdown_content if report else "",
         "Posts and comments": evidence.read(limit=len(evidence.statements) or 1),
         "Answers after the discussion": "\n\n".join(_interviews(simulation_id, evidence.names)),
