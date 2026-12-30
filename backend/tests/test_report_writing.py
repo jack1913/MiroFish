@@ -215,3 +215,28 @@ def test_interview_answers_get_numbers_the_writer_can_cite(monkeypatch, tmp_path
 
     assert "[I1]" in text and "Too expensive for me." in text
     assert "Anna Nowak" in agent.evidence.check('> "Too expensive for me" [I1]')
+
+
+def test_every_file_of_a_report_is_in_its_own_folder(monkeypatch, tmp_path):
+    _report(monkeypatch, tmp_path, TOOL, TOOL, "Final Answer: Done.")
+
+    names = {path.name for path in (tmp_path / "report-1").iterdir()}
+    assert {"agent_log.jsonl", "console_log.txt", "full_report.md"} <= names
+
+
+def test_progress_of_a_new_report_is_not_hidden_by_an_older_one(monkeypatch):
+    from flask import Flask
+
+    from app.api import report as report_api
+    from app.models.task import TaskManager
+
+    monkeypatch.setattr(ReportManager, "get_report_by_simulation", classmethod(
+        lambda _cls, _id: SimpleNamespace(status=ReportStatus.COMPLETED, report_id="old")))
+    task_id = TaskManager().create_task("report_generate")
+
+    def status(**payload):
+        with Flask(__name__).test_request_context(method="POST", json=payload):
+            return report_api.get_generate_status().get_json()["data"]
+
+    assert status(task_id=task_id, simulation_id="sim")["status"] == "pending"
+    assert status(simulation_id="sim")["report_id"] == "old"
