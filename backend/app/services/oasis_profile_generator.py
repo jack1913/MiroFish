@@ -35,6 +35,8 @@ logger = get_logger('mirofish.oasis_profile')
 
 BIO_MAX_LENGTH = 150
 
+STANCES = ("supportive", "opposing", "neutral", "observer")
+
 
 def _shorten(text: str, limit: int) -> str:
     """截断文本，不在单词中间断开（中文没有空格，直接按长度截断）。"""
@@ -117,6 +119,9 @@ class OasisAgentProfile:
     profession: Optional[str] = None
     interested_topics: List[str] = field(default_factory=list)
     
+    # 对模拟事件的初始态度（STANCES 之一；模型没有给出有效值时为 None）
+    stance: Optional[str] = None
+    
     # 来源实体信息
     source_entity_uuid: Optional[str] = None
     source_entity_type: Optional[str] = None
@@ -134,6 +139,7 @@ class OasisAgentProfile:
         self.gender = _coerce_to_str(self.gender) or None
         self.mbti = _coerce_to_str(self.mbti) or None
         self.interested_topics = _coerce_to_str_list(self.interested_topics)
+        self.stance = self.stance if self.stance in STANCES else None
 
     def to_reddit_format(self) -> Dict[str, Any]:
         """转换为Reddit平台格式"""
@@ -282,7 +288,8 @@ class OasisProfileGenerator:
         self, 
         entity: EntityNode, 
         user_id: int,
-        use_llm: bool = True
+        use_llm: bool = True,
+        simulation_requirement: str = ""
     ) -> OasisAgentProfile:
         """
         从图谱实体生成OASIS Agent Profile
@@ -291,6 +298,7 @@ class OasisProfileGenerator:
             entity: 实体节点
             user_id: 用户ID（用于OASIS）
             use_llm: 是否使用LLM生成详细人设
+            simulation_requirement: 模拟需求，人物的初始态度针对它给出
             
         Returns:
             OasisAgentProfile
@@ -311,7 +319,8 @@ class OasisProfileGenerator:
                 entity_type=entity_type,
                 entity_summary=entity.summary,
                 entity_attributes=entity.attributes,
-                context=context
+                context=context,
+                simulation_requirement=simulation_requirement
             )
         else:
             # 使用规则生成基础人设
@@ -322,12 +331,18 @@ class OasisProfileGenerator:
                 entity_attributes=entity.attributes
             )
         
+        # 界面显示的态度必须写进人设，否则 Agent 不会按它行动
+        persona = _coerce_to_str(profile_data.get("persona")) or entity.summary or f"A {entity_type} named {name}."
+        stance_reason = _coerce_to_str(profile_data.get("stance_reason"))
+        if stance_reason:
+            persona = f"{persona} {stance_reason}"
+        
         return OasisAgentProfile(
             user_id=user_id,
             user_name=user_name,
             name=name,
             bio=profile_data.get("bio", f"{entity_type}: {name}"),
-            persona=profile_data.get("persona", entity.summary or f"A {entity_type} named {name}."),
+            persona=persona,
             karma=profile_data.get("karma", random.randint(500, 5000)),
             friend_count=profile_data.get("friend_count", random.randint(50, 500)),
             follower_count=profile_data.get("follower_count", random.randint(100, 1000)),
@@ -338,6 +353,7 @@ class OasisProfileGenerator:
             country=profile_data.get("country"),
             profession=profile_data.get("profession"),
             interested_topics=profile_data.get("interested_topics", []),
+            stance=profile_data.get("stance"),
             source_entity_uuid=entity.uuid,
             source_entity_type=entity_type,
         )
@@ -466,7 +482,8 @@ class OasisProfileGenerator:
         entity_type: str,
         entity_summary: str,
         entity_attributes: Dict[str, Any],
-        context: str
+        context: str,
+        simulation_requirement: str = ""
     ) -> Dict[str, Any]:
         """
         使用LLM生成非常详细的人设
@@ -474,18 +491,17 @@ class OasisProfileGenerator:
         根据实体类型区分：
         - 个人实体：生成具体的人物设定
         - 群体/机构实体：生成代表性账号设定
+        - 其他类型（如 Customer、Bank）：由模型根据名称和摘要判断
         """
         
-        is_individual = self._is_individual_entity(entity_type)
-        
-        if is_individual:
-            prompt = self._build_individual_persona_prompt(
-                entity_name, entity_type, entity_summary, entity_attributes, context
-            )
-        else:
-            prompt = self._build_group_persona_prompt(
-                entity_name, entity_type, entity_summary, entity_attributes, context
-            )
+        build_prompt = (
+            self._build_group_persona_prompt
+            if self._is_group_entity(entity_type)
+            else self._build_individual_persona_prompt
+        )
+        prompt = build_prompt(
+            entity_name, entity_type, entity_summary, entity_attributes, context
+        ) + self._stance_fields_prompt(simulation_requirement)
 
         # 尝试多次生成，直到成功或达到最大重试次数
         max_attempts = 3
@@ -497,7 +513,7 @@ class OasisProfileGenerator:
                     self.client,
                     model=self.model_name,
                     messages=[
-                        {"role": "system", "content": self._get_system_prompt(is_individual)},
+                        {"role": "system", "content": self._get_system_prompt()},
                         {"role": "user", "content": prompt}
                     ],
                     response_format={"type": "json_object"},
@@ -636,11 +652,23 @@ class OasisProfileGenerator:
             "persona": entity_summary or f"{entity_name}是一个{entity_type}。"
         }
     
-    def _get_system_prompt(self, is_individual: bool) -> str:
+    def _get_system_prompt(self) -> str:
         """获取系统提示词"""
         base_prompt = "你是社交媒体用户画像生成专家。生成详细、真实的人设用于舆论模拟,最大程度还原已有现实情况。必须返回有效的JSON格式，所有字符串值不能包含未转义的换行符。"
         return f"{base_prompt}\n\n{get_strict_language_instruction()}"
     
+    @staticmethod
+    def _stance_fields_prompt(simulation_requirement: str) -> str:
+        """要求模型在写人设的同时给出态度，使两者一致"""
+        return f"""
+
+另外在JSON中加入该账号对以下事件的初始态度:
+{simulation_requirement}
+
+- stance: 必须是英文 "supportive"、"opposing"、"neutral" 或 "observer"（只旁观、不表态），与persona一致
+- stance_reason: 一句话说明该账号的态度及其具体原因，写出全名。{get_language_instruction()}
+- 依据上面的资料判断；资料没有说明时，按该账号的处境推断，不要默认支持"""
+
     @staticmethod
     def _country_field_hint() -> str:
         """Field description for `country`, in the language the profile is written in.
@@ -666,8 +694,18 @@ class OasisProfileGenerator:
         attrs_str = json.dumps(entity_attributes, ensure_ascii=False) if entity_attributes else "无"
         context_str = context[:3000] if context else "无额外上下文"
         
+        gender_rule = 'gender必须是"male"或"female"'
+        type_rule = ""
+        if not self._is_individual_entity(entity_type):
+            gender_rule = 'gender必须是"male"、"female"，机构为"other"'
+            type_rule = """
+先判断该实体是个人还是机构:
+- 个人，或一类人的代表（如"某地家长"）: 写成一个具体的人，按下面的字段说明填写
+- 公司、媒体、平台、政府部门等机构: persona写该机构官方账号的定位、立场和发言风格，age填30，gender填"other"
+"""
+        
         return f"""为实体生成详细的社交媒体用户人设,最大程度还原已有现实情况。
-
+{type_rule}
 实体名称: {entity_name}
 实体类型: {entity_type}
 实体摘要: {entity_summary}
@@ -697,9 +735,9 @@ class OasisProfileGenerator:
 重要:
 - 所有字段值必须是字符串或数字，不要使用换行符
 - persona必须是一段连贯的文字描述
-- {get_language_instruction()} (gender字段必须用英文male/female)
+- {get_language_instruction()} (gender字段必须用英文)
 - 内容要与实体信息保持一致
-- age必须是有效的整数，gender必须是"male"或"female"
+- age必须是有效的整数，{gender_rule}
 """
 
     def _build_group_persona_prompt(
@@ -835,7 +873,8 @@ class OasisProfileGenerator:
         graph_id: Optional[str] = None,
         parallel_count: int = 5,
         realtime_output_path: Optional[str] = None,
-        output_platform: str = "reddit"
+        output_platform: str = "reddit",
+        simulation_requirement: str = ""
     ) -> List[OasisAgentProfile]:
         """
         批量从实体生成Agent Profile（支持并行生成）
@@ -848,6 +887,7 @@ class OasisProfileGenerator:
             parallel_count: 并行生成数量，默认5
             realtime_output_path: 实时写入的文件路径（如果提供，每生成一个就写入一次）
             output_platform: 输出平台格式 ("reddit" 或 "twitter")
+            simulation_requirement: 模拟需求，人物的初始态度针对它给出
             
         Returns:
             Agent Profile列表
@@ -907,7 +947,8 @@ class OasisProfileGenerator:
                 profile = self.generate_profile_from_entity(
                     entity=entity,
                     user_id=idx,
-                    use_llm=use_llm
+                    use_llm=use_llm,
+                    simulation_requirement=simulation_requirement
                 )
                 
                 # 实时输出生成的人设到控制台和日志

@@ -75,8 +75,8 @@ class AgentActivityConfig:
     # 情感倾向 (-1.0到1.0，负面到正面)
     sentiment_bias: float = 0.0
     
-    # 立场（对特定话题的态度）
-    stance: str = "neutral"  # supportive, opposing, neutral, observer
+    # 立场：取自人设，仅供界面显示（supportive, opposing, neutral, observer）
+    stance: Optional[str] = None
     
     # 影响力权重（决定其发言被其他Agent看到的概率）
     influence_weight: float = 1.0
@@ -253,6 +253,7 @@ class SimulationConfigGenerator:
         enable_twitter: bool = True,
         enable_reddit: bool = True,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        stances: Optional[Dict[str, Optional[str]]] = None,
     ) -> SimulationParameters:
         """
         智能生成完整的模拟配置（分步生成）
@@ -267,6 +268,7 @@ class SimulationConfigGenerator:
             enable_twitter: 是否启用Twitter
             enable_reddit: 是否启用Reddit
             progress_callback: 进度回调函数(current_step, total_steps, message)
+            stances: 实体UUID -> 人设中的初始态度
             
         Returns:
             SimulationParameters: 完整的模拟参数
@@ -320,10 +322,10 @@ class SimulationConfigGenerator:
             )
             
             batch_configs = self._generate_agent_configs_batch(
-                context=context,
                 entities=batch_entities,
                 start_idx=start_idx,
-                simulation_requirement=simulation_requirement
+                simulation_requirement=simulation_requirement,
+                stances=stances or {}
             )
             all_agent_configs.extend(batch_configs)
         
@@ -404,7 +406,8 @@ class SimulationConfigGenerator:
             doc_text = document_text[:remaining_length]
             if len(document_text) > remaining_length:
                 doc_text += "\n...(文档已截断)"
-            context_parts.append(f"\n## 原始文档内容\n{doc_text}")
+            # 各步骤只取这段文字的开头，文档放在实体之前才不会被名单挤掉
+            context_parts.insert(1, f"\n## 原始文档内容\n{doc_text}")
         
         return "\n".join(context_parts)
     
@@ -815,10 +818,10 @@ class SimulationConfigGenerator:
     
     def _generate_agent_configs_batch(
         self,
-        context: str,
         entities: List[EntityNode],
         start_idx: int,
-        simulation_requirement: str
+        simulation_requirement: str,
+        stances: Dict[str, Optional[str]]
     ) -> List[AgentActivityConfig]:
         """分批生成Agent配置"""
         
@@ -862,7 +865,6 @@ class SimulationConfigGenerator:
             "response_delay_min": <最小响应延迟分钟>,
             "response_delay_max": <最大响应延迟分钟>,
             "sentiment_bias": <-1.0到1.0>,
-            "stance": "<supportive/opposing/neutral/observer>",
             "influence_weight": <影响力权重>
         }},
         ...
@@ -870,7 +872,7 @@ class SimulationConfigGenerator:
 }}"""
 
         system_prompt = "你是社交媒体行为分析专家。返回纯JSON，配置需符合模拟场景中目标用户群体的作息习惯。"
-        system_prompt = f"{system_prompt}\n\n{get_strict_language_instruction()}\nIMPORTANT: The 'stance' field value MUST be one of the English strings: 'supportive', 'opposing', 'neutral', 'observer'. All JSON field names and numeric values must remain unchanged. Only natural language text fields should use the specified language."
+        system_prompt = f"{system_prompt}\n\n{get_strict_language_instruction()}\nIMPORTANT: All JSON field names and numeric values must remain unchanged. Only natural language text fields should use the specified language."
 
         try:
             result = self._call_llm_with_retry(prompt, system_prompt)
@@ -901,7 +903,7 @@ class SimulationConfigGenerator:
                 response_delay_min=cfg.get("response_delay_min", 5),
                 response_delay_max=cfg.get("response_delay_max", 60),
                 sentiment_bias=cfg.get("sentiment_bias", 0.0),
-                stance=cfg.get("stance", "neutral"),
+                stance=stances.get(entity.uuid),
                 influence_weight=cfg.get("influence_weight", 1.0)
             )
             configs.append(config)
@@ -922,7 +924,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 60,
                 "response_delay_max": 240,
                 "sentiment_bias": 0.0,
-                "stance": "neutral",
                 "influence_weight": 3.0
             }
         elif entity_type in ["mediaoutlet"]:
@@ -935,7 +936,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 5,
                 "response_delay_max": 30,
                 "sentiment_bias": 0.0,
-                "stance": "observer",
                 "influence_weight": 2.5
             }
         elif entity_type in ["professor", "expert", "official"]:
@@ -948,7 +948,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 15,
                 "response_delay_max": 90,
                 "sentiment_bias": 0.0,
-                "stance": "neutral",
                 "influence_weight": 2.0
             }
         elif entity_type in ["student"]:
@@ -961,7 +960,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 1,
                 "response_delay_max": 15,
                 "sentiment_bias": 0.0,
-                "stance": "neutral",
                 "influence_weight": 0.8
             }
         elif entity_type in ["alumni"]:
@@ -974,7 +972,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 5,
                 "response_delay_max": 30,
                 "sentiment_bias": 0.0,
-                "stance": "neutral",
                 "influence_weight": 1.0
             }
         else:
@@ -987,7 +984,6 @@ class SimulationConfigGenerator:
                 "response_delay_min": 2,
                 "response_delay_max": 20,
                 "sentiment_bias": 0.0,
-                "stance": "neutral",
                 "influence_weight": 1.0
             }
     
