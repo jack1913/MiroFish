@@ -38,6 +38,10 @@ class Config:
     # 文件上传配置
     MAX_CONTENT_LENGTH = 50 * 1024 * 1024  # 50MB
     UPLOAD_FOLDER = os.path.join(os.path.dirname(__file__), '../uploads')
+    # 前端部署在其他地址时允许的来源，用逗号分隔
+    CORS_ORIGINS = [
+        origin.strip() for origin in os.environ.get('CORS_ORIGINS', '').split(',') if origin.strip()
+    ]
     GRAPH_DATA_DIR = os.path.join(UPLOAD_FOLDER, 'graph')
     ALLOWED_EXTENSIONS = {'pdf', 'md', 'txt', 'markdown'}
     

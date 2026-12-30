@@ -41,3 +41,22 @@ def test_without_a_build_only_the_api_is_served(monkeypatch, tmp_path):
 
     assert client.get("/").status_code == 404
     assert client.get("/health").status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/api/simulation/list", "/api/simulation/sim_1/export"])
+def test_other_websites_cannot_read_the_api(client, path):
+    response = client.get(path, headers={"Origin": "https://example.com"})
+
+    assert "Access-Control-Allow-Origin" not in response.headers
+
+
+def test_a_separately_hosted_frontend_can_be_allowed(monkeypatch, tmp_path):
+    monkeypatch.setattr(Config, "CORS_ORIGINS", ["https://app.example.com"])
+    client = client_for(monkeypatch, tmp_path)
+
+    def allowed(origin):
+        headers = client.get("/api/simulation/list", headers={"Origin": origin}).headers
+        return headers.get("Access-Control-Allow-Origin")
+
+    assert allowed("https://app.example.com") == "https://app.example.com"
+    assert allowed("https://example.com") is None

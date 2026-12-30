@@ -39,8 +39,10 @@ def create_app(config_class=Config):
         logger.info("MiroFish Backend 启动中...")
         logger.info("=" * 50)
     
-    # 启用CORS
-    CORS(app, resources={r"/api/*": {"origins": "*"}})
+    # 页面与 API 同源（开发时由 Vite 代理），默认不允许其他网站读取 API：
+    # 应用没有登录，否则用户打开的任何网页都能读取本机的项目
+    if Config.CORS_ORIGINS:
+        CORS(app, resources={r"/api/*": {"origins": Config.CORS_ORIGINS}})
     
     # 注册模拟进程清理函数（确保服务器关闭时终止所有模拟进程）
     from .services.simulation_runner import SimulationRunner

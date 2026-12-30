@@ -28,6 +28,7 @@ RUN apt-get update \
 # PyTorch 默认按宿主机核数开线程，而且每个调用线程各开一组。在核数很多的主机
 # （如 Railway）上会超过容器的线程上限，进程直接崩溃（libgomp: Thread creation failed）。
 ENV PATH=/app/backend/.venv/bin:$PATH \
+    FLASK_HOST=0.0.0.0 \
     PYTHONUNBUFFERED=1 \
     HF_HOME=/opt/huggingface \
     OMP_NUM_THREADS=4 \

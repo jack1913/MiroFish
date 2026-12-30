@@ -37,7 +37,8 @@ def main():
     app = create_app()
     
     # 获取运行配置
-    host = os.environ.get('FLASK_HOST', '0.0.0.0')
+    # 默认只接受本机的连接，因为应用没有登录；容器中由 Dockerfile 设为 0.0.0.0
+    host = os.environ.get('FLASK_HOST', '127.0.0.1')
     # PORT 由 Railway 等平台注入
     port = int(os.environ.get('PORT') or os.environ.get('FLASK_PORT') or 5001)
     
