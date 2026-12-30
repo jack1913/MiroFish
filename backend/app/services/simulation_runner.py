@@ -2163,11 +2163,5 @@ class SimulationRunner:
             )
             results.extend(platform_results)
         
-        # 按时间降序排序
-        results.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
-        
-        # 如果查询了多个平台，限制总数
-        if len(platforms) > 1 and len(results) > limit:
-            results = results[:limit]
-        
+        # 每个平台内已按时间降序；两个平台的时钟不同（步数与日期），不能混合排序
         return results
