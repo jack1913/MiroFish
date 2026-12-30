@@ -173,7 +173,7 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
-from oasis_fixes import apply_oasis_fixes  # noqa: E402
+from oasis_fixes import apply_oasis_fixes, set_account_names  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
 from simulation_turns import TurnCounter, simulated_time  # noqa: E402
 
@@ -455,60 +455,18 @@ class ParallelIPCHandler:
                 reddit_interviews.extend(both_platforms_interviews)
         
         results = {}
-        
-        # 处理Twitter平台的采访
-        if twitter_interviews and self.twitter_env:
-            try:
-                twitter_actions = {}
-                for interview in twitter_interviews:
-                    agent_id = interview.get("agent_id")
-                    prompt = interview.get("prompt", "")
-                    try:
-                        agent = self.twitter_agent_graph.get_agent(agent_id)
-                        twitter_actions[agent] = ManualAction(
-                            action_type=ActionType.INTERVIEW,
-                            action_args={"prompt": prompt}
-                        )
-                    except Exception as e:
-                        print(f"  警告: 无法获取Twitter Agent {agent_id}: {e}")
-                
-                if twitter_actions:
-                    await self.twitter_env.step(twitter_actions)
-                    
-                    for interview in twitter_interviews:
-                        agent_id = interview.get("agent_id")
-                        result = self._get_interview_result(agent_id, "twitter")
-                        result["platform"] = "twitter"
-                        results[f"twitter_{agent_id}"] = result
-            except Exception as e:
-                print(f"  Twitter批量Interview失败: {e}")
-        
-        # 处理Reddit平台的采访
-        if reddit_interviews and self.reddit_env:
-            try:
-                reddit_actions = {}
-                for interview in reddit_interviews:
-                    agent_id = interview.get("agent_id")
-                    prompt = interview.get("prompt", "")
-                    try:
-                        agent = self.reddit_agent_graph.get_agent(agent_id)
-                        reddit_actions[agent] = ManualAction(
-                            action_type=ActionType.INTERVIEW,
-                            action_args={"prompt": prompt}
-                        )
-                    except Exception as e:
-                        print(f"  警告: 无法获取Reddit Agent {agent_id}: {e}")
-                
-                if reddit_actions:
-                    await self.reddit_env.step(reddit_actions)
-                    
-                    for interview in reddit_interviews:
-                        agent_id = interview.get("agent_id")
-                        result = self._get_interview_result(agent_id, "reddit")
-                        result["platform"] = "reddit"
-                        results[f"reddit_{agent_id}"] = result
-            except Exception as e:
-                print(f"  Reddit批量Interview失败: {e}")
+        for platform_name, items in (("twitter", twitter_interviews), ("reddit", reddit_interviews)):
+            env, agent_graph, _ = self._get_env_and_graph(platform_name)
+            if not items or not env:
+                continue
+            answers = await ask_accounts(env, agent_graph, items)
+            for agent_id, answer in answers.items():
+                results[f"{platform_name}_{agent_id}"] = {
+                    "agent_id": agent_id,
+                    "response": answer,
+                    "timestamp": datetime.now().isoformat(),
+                    "platform": platform_name,
+                }
         
         if results:
             self.send_response(command_id, "completed", result={
@@ -615,7 +573,8 @@ def load_config(config_path: str) -> Dict[str, Any]:
 
 
 # 需要过滤掉的非核心动作类型（这些动作对分析价值较低）
-FILTERED_ACTIONS = {'refresh', 'sign_up'}
+# 采访是讨论之外的提问，不是讨论中发生的事
+FILTERED_ACTIONS = {'refresh', 'sign_up', 'interview'}
 
 # 动作类型映射表（数据库中的名称 -> 标准名称）
 ACTION_TYPE_MAP = {
@@ -1078,6 +1037,8 @@ def get_active_agents_for_round(
     
     candidates = []
     for cfg in agent_configs:
+        if cfg.get("excluded"):
+            continue
         agent_id = cfg.get("agent_id", 0)
         active_hours = cfg.get("active_hours", list(range(8, 23)))
         activity_level = cfg.get("activity_level", 0.5)
@@ -1104,6 +1065,52 @@ def get_active_agents_for_round(
     return active_agents
 
 
+def posts_by_agent(env, config: Dict[str, Any], posts: List[Dict[str, Any]]) -> Dict[Any, List]:
+    """把帖子转换为各账号的动作；被用户排除的账号不发帖"""
+    excluded = {
+        agent["agent_id"] for agent in config.get("agent_configs", []) if agent.get("excluded")
+    }
+    actions: Dict[Any, List] = {}
+    for post in posts:
+        if post["poster_agent_id"] in excluded:
+            continue
+        agent = env.agent_graph.get_agent(post["poster_agent_id"])
+        actions.setdefault(agent, []).append(ManualAction(
+            action_type=ActionType.CREATE_POST,
+            action_args={"content": post["content"]}
+        ))
+    return actions
+
+
+async def ask_accounts(env, agent_graph, interviews: List[Dict[str, Any]]) -> Dict[int, Optional[str]]:
+    """
+    向多个账号提问，返回 agent_id -> 回答
+    
+    单个账号失败时回答为 None，不影响其他人（env.step 会因一次失败而放弃整批）。
+    """
+    answers = await asyncio.gather(*(
+        env._perform_interview_action(agent_graph.get_agent(item["agent_id"]), item["prompt"])
+        for item in interviews
+    ), return_exceptions=True)
+    result = {}
+    for item, answer in zip(interviews, answers):
+        if isinstance(answer, BaseException):
+            print(f"  采访失败: agent_id={item['agent_id']}, error={answer}")
+            answer = {"content": None}
+        result[item["agent_id"]] = answer["content"]
+    return result
+
+
+async def ask_poll(env, config: Dict[str, Any], simulation_dir: str, platform: str, moment: str) -> None:
+    """讨论前后向所有人提出同一个问题（moment: before / after）"""
+    poll = config.get("poll")
+    if not poll or poll["platform"] != platform:
+        return
+    answers = await ask_accounts(env, env.agent_graph, poll["prompts"])
+    with open(os.path.join(simulation_dir, f"poll_{moment}.json"), 'w', encoding='utf-8') as f:
+        json.dump(answers, f, ensure_ascii=False, indent=2)
+
+
 async def publish_opening_posts(
     env,
     config: Dict[str, Any],
@@ -1117,13 +1124,7 @@ async def publish_opening_posts(
     Returns:
         (last_rowid, 已发布的帖子数)
     """
-    actions: Dict[Any, List[ManualAction]] = {}
-    for post in config.get("event_config", {}).get("initial_posts", []):
-        agent = env.agent_graph.get_agent(post["poster_agent_id"])
-        actions.setdefault(agent, []).append(ManualAction(
-            action_type=ActionType.CREATE_POST,
-            action_args={"content": post["content"]}
-        ))
+    actions = posts_by_agent(env, config, config.get("event_config", {}).get("initial_posts", []))
     
     if action_logger:
         action_logger.log_round_start(0, simulated_time(config.get("time_config", {}), 0)[1])
@@ -1212,6 +1213,8 @@ async def run_twitter_simulation(
     if action_logger:
         action_logger.log_simulation_start(config)
     
+    set_account_names(agent_names)
+    await ask_poll(result.env, config, simulation_dir, "twitter", "before")
     last_rowid, total_actions = await publish_opening_posts(
         result.env, config, db_path, agent_names, action_logger
     )
@@ -1250,13 +1253,20 @@ async def run_twitter_simulation(
         if action_logger:
             action_logger.log_round_start(round_num + 1, simulated_hour)
         
-        if not active_agents:
+        # 用户安排在本轮发生的事件；即使没有活跃的账号也要发布
+        actions = posts_by_agent(result.env, config, [
+            event for event in config.get("event_config", {}).get("scheduled_events", [])
+            if event["round"] == round_num + 1
+        ])
+        for _, agent in active_agents:
+            actions.setdefault(agent, []).append(LLMAction())
+        
+        if not actions:
             # 没有活跃agent时也记录round结束（actions_count=0）
             if action_logger:
                 action_logger.log_round_end(round_num + 1, 0)
             continue
         
-        actions = {agent: LLMAction() for _, agent in active_agents}
         await result.env.step(actions)
         
         # 从数据库获取实际执行的动作并记录
@@ -1283,6 +1293,8 @@ async def run_twitter_simulation(
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
+    
+    await ask_poll(result.env, config, simulation_dir, "twitter", "after")
     
     # 注意：不关闭环境，保留给Interview使用
     
@@ -1362,6 +1374,8 @@ async def run_reddit_simulation(
     if action_logger:
         action_logger.log_simulation_start(config)
     
+    set_account_names(agent_names)
+    await ask_poll(result.env, config, simulation_dir, "reddit", "before")
     last_rowid, total_actions = await publish_opening_posts(
         result.env, config, db_path, agent_names, action_logger
     )
@@ -1400,13 +1414,20 @@ async def run_reddit_simulation(
         if action_logger:
             action_logger.log_round_start(round_num + 1, simulated_hour)
         
-        if not active_agents:
+        # 用户安排在本轮发生的事件；即使没有活跃的账号也要发布
+        actions = posts_by_agent(result.env, config, [
+            event for event in config.get("event_config", {}).get("scheduled_events", [])
+            if event["round"] == round_num + 1
+        ])
+        for _, agent in active_agents:
+            actions.setdefault(agent, []).append(LLMAction())
+        
+        if not actions:
             # 没有活跃agent时也记录round结束（actions_count=0）
             if action_logger:
                 action_logger.log_round_end(round_num + 1, 0)
             continue
         
-        actions = {agent: LLMAction() for _, agent in active_agents}
         await result.env.step(actions)
         
         # 从数据库获取实际执行的动作并记录
@@ -1433,6 +1454,8 @@ async def run_reddit_simulation(
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
+    
+    await ask_poll(result.env, config, simulation_dir, "reddit", "after")
     
     # 注意：不关闭环境，保留给Interview使用
     

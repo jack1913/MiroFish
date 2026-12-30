@@ -51,7 +51,8 @@ def simulation(runner, monkeypatch, tmp_path):
         ]},
     }
 
-    def run():
+    def run(**changes):
+        config.update(changes)
         logger = runner.PlatformActionLogger("reddit", str(tmp_path))
 
         async def simulate():
@@ -222,3 +223,91 @@ def test_an_interview_asks_for_an_answer_instead_of_an_action(runner):
     assert "choose some actions" not in text
     assert text.count("Runs a salon in Radom") == 1
     assert sent[-1]["content"] == "What do you pay today?"
+
+
+def _posts(entries):
+    return [(entry["round"], entry["agent_name"], entry["action_args"]["content"])
+            for entry in entries if entry.get("action_type") == "CREATE_POST"]
+
+
+def test_an_event_is_published_in_its_round_even_when_nobody_is_active(simulation):
+    entries = simulation(event_config={
+        "initial_posts": [{"content": "First post", "poster_agent_id": 0}],
+        "scheduled_events": [{"round": 2, "poster_agent_id": 1, "content": "A rival cuts its price"}],
+    }, time_config={
+        "total_simulation_hours": 3, "minutes_per_round": 60, "agents_per_hour_min": 0,
+        "agents_per_hour_max": 0,
+    })
+
+    assert _posts(entries) == [
+        (0, "Anna Nowak", "First post"), (2, "Ewa Lis", "A rival cuts its price")]
+
+
+def test_an_account_that_was_left_out_neither_posts_nor_acts(simulation):
+    entries = simulation(agent_configs=[
+        {"agent_id": 0, "entity_name": "Anna Nowak", "activity_level": 1.1,
+         "active_hours": list(range(24)), "excluded": True},
+        {"agent_id": 1, "entity_name": "Ewa Lis", "activity_level": 1.1,
+         "active_hours": list(range(24))},
+    ])
+
+    assert _posts(entries) == []
+    assert {entry["turns"] for entry in entries
+            if entry.get("event_type") == "round_end" and entry["round"] > 0} == {1}
+
+
+def test_everyone_is_asked_before_the_first_post_and_after_the_last_round(simulation, tmp_path):
+    entries = simulation(poll={"platform": "reddit", "prompts": [
+        {"agent_id": 0, "prompt": "Would you pay?"}, {"agent_id": 1, "prompt": "Would you pay?"}]})
+
+    for moment in ("before", "after"):
+        answers = json.loads((tmp_path / f"poll_{moment}.json").read_text())
+        assert answers == {"0": "Lorem Ipsum", "1": "Lorem Ipsum"}
+    # A question is not something that happened in the discussion.
+    assert not any(entry.get("action_type") == "INTERVIEW" for entry in entries)
+
+
+def test_one_failed_answer_does_not_cancel_the_others(runner):
+    class Agent:
+        def __init__(self, answer):
+            self.answer = answer
+
+        async def perform_interview(self, _prompt):
+            if self.answer is None:
+                raise RuntimeError("overloaded")
+            return {"content": self.answer}
+
+    agents = {0: Agent("Yes"), 1: Agent(None), 2: Agent("No")}
+
+    class Env:
+        async def _perform_interview_action(self, agent, prompt):
+            return await agent.perform_interview(prompt)
+
+    answers = asyncio.run(runner.ask_accounts(
+        Env(), type("Graph", (), {"get_agent": staticmethod(agents.__getitem__)}),
+        [{"agent_id": index, "prompt": "?"} for index in agents]))
+
+    assert answers == {0: "Yes", 1: None, 2: "No"}
+
+
+def test_a_feed_names_the_people_who_wrote_in_it(runner, tmp_path):
+    import oasis_fixes
+    from oasis.social_platform.platform_utils import PlatformUtils
+
+    connection = sqlite3.connect(tmp_path / "feed.db")
+    connection.executescript("""
+        CREATE TABLE post (post_id, user_id, original_post_id, content, quote_content, num_reports);
+        CREATE TABLE comment (comment_id, post_id, user_id, content, created_at, num_likes, num_dislikes);
+        INSERT INTO post VALUES (1, 0, NULL, 'Is it worth it?', NULL, 0), (2, 1, 1, 'Is it worth it?', 'No', 0);
+        INSERT INTO comment VALUES (1, 1, 1, 'Not for me', '', 0, 0);
+    """)
+    utilities = PlatformUtils(connection, connection.cursor(), None, None, True, "reddit")
+    oasis_fixes.set_account_names({0: "Anna Nowak", 1: "Ewa Lis"})
+
+    first, second = utilities._add_comments_to_posts([
+        (1, 0, None, "Is it worth it?", None, "", 0, 0, 0),
+        (2, 1, 1, "Is it worth it?", "No", "", 0, 0, 0)])
+
+    assert first["author"] == "Anna Nowak"
+    assert first["comments"][0]["author"] == "Ewa Lis"
+    assert second["content"].startswith("Ewa Lis quoted a post from Anna Nowak.")

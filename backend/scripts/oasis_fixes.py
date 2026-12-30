@@ -1,4 +1,4 @@
-"""Corrects two faults of OASIS 0.2.5 that change what the accounts see and say."""
+"""Corrects faults of OASIS 0.2.5 that change what the accounts see and say."""
 
 from oasis.social_agent.agent import SocialAgent
 from oasis.social_platform.platform_utils import PlatformUtils
@@ -9,6 +9,20 @@ INTERVIEW_INSTRUCTION = (
     "your own words, from this description and from what you saw, wrote and did in "
     "the discussion. Reply with text only."
 )
+
+
+# OASIS shows only numbers, so nobody could recognise the people they know. The
+# numbers are the same on both platforms, and so are the names.
+_account_names = {}
+
+
+def set_account_names(names) -> None:
+    _account_names.clear()
+    _account_names.update(names)
+
+
+def _name(user_id) -> str:
+    return _account_names.get(user_id, f"User {user_id}")
 
 
 def _add_comments_to_posts(self, posts_results):
@@ -37,10 +51,10 @@ def _add_comments_to_posts(self, posts_results):
                 "SELECT content, created_at, num_likes, num_dislikes, num_shares "
                 "FROM post WHERE post_id = ?", (source_id,))
             content, created_at, num_likes, num_dislikes, num_shares = cursor.fetchone()
-            text = (f"User {user_id} reposted a post from User {original_user_id}. "
+            text = (f"{_name(user_id)} reposted a post from {_name(original_user_id)}. "
                     f"Repost content: {content}. ")
         elif post_type["type"] == "quote":
-            text = (f"User {user_id} quoted a post from User {original_user_id}. "
+            text = (f"{_name(user_id)} quoted a post from {_name(original_user_id)}. "
                     f"Quote content: {quote_content}. Original Content: {content}")
         else:
             text = content
@@ -58,6 +72,7 @@ def _add_comments_to_posts(self, posts_results):
                 "comment_id": comment_id,
                 "post_id": source_id,
                 "user_id": commenter_id,
+                "author": _name(commenter_id),
                 "content": comment,
                 "created_at": commented_at,
                 **self._rating(likes, dislikes),
@@ -68,6 +83,7 @@ def _add_comments_to_posts(self, posts_results):
         posts.append({
             "post_id": post_id,
             "user_id": user_id,
+            "author": _name(user_id),
             "content": text,
             "created_at": created_at,
             **self._rating(num_likes, num_dislikes),
