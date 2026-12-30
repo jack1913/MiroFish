@@ -539,6 +539,16 @@ class ParallelIPCHandler:
         
         print(f"\n收到IPC命令: {command_type}, id={command_id}")
         
+        try:
+            return await self._run_command(command_id, command_type, args)
+        except Exception as e:
+            # 一个错误的命令不能关闭整个采访环境
+            print(f"命令处理失败: {command_type}, error={e!r}")
+            self.send_response(command_id, "failed", error=repr(e))
+            return True
+    
+    async def _run_command(self, command_id: str, command_type: str, args: Dict[str, Any]) -> bool:
+        """执行一个命令；返回 False 表示应该退出"""
         if command_type == CommandType.INTERVIEW:
             await self.handle_interview(
                 command_id,
@@ -1088,10 +1098,13 @@ async def ask_accounts(env, agent_graph, interviews: List[Dict[str, Any]]) -> Di
     
     单个账号失败时回答为 None，不影响其他人（env.step 会因一次失败而放弃整批）。
     """
-    answers = await asyncio.gather(*(
-        env._perform_interview_action(agent_graph.get_agent(item["agent_id"]), item["prompt"])
-        for item in interviews
-    ), return_exceptions=True)
+    async def ask(item):
+        # 在协程内查找账号，编号不存在时也只影响这一个回答
+        return await env._perform_interview_action(
+            agent_graph.get_agent(item["agent_id"]), item["prompt"]
+        )
+
+    answers = await asyncio.gather(*(ask(item) for item in interviews), return_exceptions=True)
     result = {}
     for item, answer in zip(interviews, answers):
         if isinstance(answer, BaseException):

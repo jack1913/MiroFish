@@ -285,9 +285,21 @@ def test_one_failed_answer_does_not_cancel_the_others(runner):
 
     answers = asyncio.run(runner.ask_accounts(
         Env(), type("Graph", (), {"get_agent": staticmethod(agents.__getitem__)}),
-        [{"agent_id": index, "prompt": "?"} for index in agents]))
+        [{"agent_id": index, "prompt": "?"} for index in (0, 1, 2, 99)]))
 
-    assert answers == {0: "Yes", 1: None, 2: "No"}
+    assert answers == {0: "Yes", 1: None, 2: "No", 99: None}  # 99 does not exist
+
+
+@pytest.mark.parametrize("interviews", [[{"agent_id": [1], "prompt": "?"}], [{"prompt": "?"}], ["?"]])
+def test_a_broken_command_is_refused_and_the_next_one_still_works(runner, tmp_path, interviews):
+    handler = runner.ParallelIPCHandler(str(tmp_path), reddit_env=object(), reddit_agent_graph=object())
+    replies = []
+    handler.send_response = lambda _id, status, result=None, error=None: replies.append((status, bool(error)))
+    handler.poll_command = lambda: {
+        "command_id": "1", "command_type": "batch_interview", "args": {"interviews": interviews}}
+
+    assert asyncio.run(handler.process_commands()) is True
+    assert replies == [("failed", True)]
 
 
 def test_a_feed_names_the_people_who_wrote_in_it(runner, tmp_path):
