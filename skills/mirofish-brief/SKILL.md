@@ -25,7 +25,8 @@ You do the thinking; the user corrects it. People who bring an idea usually know
 
 - Only **people, organizations and representatives of groups** become simulated accounts. "Demand" or "the market" never speak.
 - The text is cut into pieces of about 500 characters, and facts are extracted from each piece. A piece that says "she" or "the company" loses its subject.
-- An account knows only what the document says about it and its relations. With thin descriptions, simulated customers tend to like everything.
+- MiroFish turns each description into a longer character and **invents what is missing**: age, history, hobbies, even memories. What you write about habits, costs and reasons is what keeps the character close to the case. With thin descriptions, simulated customers tend to like everything.
+- The first posts are written from the simulation prompt and the beginning of the document, so the event, the product, the price and the exact message must be there.
 - Scale comes from the document: nobody appears who is not in it. A two-sentence product idea gave a simulation with one account, the product praising itself. The official MiroFish demo used about 21,000 characters and produced 55 accounts, run for 40 rounds.
 
 ## Step 1: Research and think
@@ -63,7 +64,7 @@ If the user wants to remove the sceptics or make the picture rosier, explain in 
 | Quick, for a first try | 12-18 | 15-25 | 6,000-9,000 characters | 10 |
 | **Full**, the default | 35-45 | 45-60 | 15,000-22,000 characters | 40 |
 | Large | 50-60 | 65-85 | 20,000-28,000 characters | 40 |
-| Very large | 90-110 | 100-150 | 32,000-45,000 characters, in parts | 20 in a first run; if it goes well, a new run with 40 |
+| Very large | 90-110 | 100-150 | 32,000-45,000 characters, in parts | 10 in a first run; if it goes well, a new run with 40 |
 
 MiroFish adds accounts for other organizations it finds in the text, so expect more accounts than actors. Offer the larger versions in the proposal in one line; use them when the user asks. Say that they take much longer and cost more, and that they show more kinds of people, not a more certain answer.
 
@@ -120,11 +121,12 @@ Rules for the whole text:
 - Always use the same full name; grammatical endings are fine. For organizations, avoid a common noun directly in front of the name: "Kwitek Software" and "the company Kwitek Software" can become two separate accounts. Say what the organization is in the rest of the sentence.
 - Every named organization can become an account. Name one only if it has its own paragraph or is a real organization that matters here; otherwise describe it, for example "works for a housing cooperative in Radom". This includes invented employers.
 - Every actor has at least one relation to another named actor, in their own paragraph or in the section on relations. In a document with several parts, that section closes each part.
+- Never write how a group will react or whether the plan will succeed, not even as the user's expectation: it comes back in the report as a finding. Put such expectations in the chat.
 - Plain sentences. No advertising words such as "revolutionary", "innovative" or "leading": they tilt the simulation in favour of the product.
 - No tables, footnotes, links or bullet lists: they turn into noise.
 - Start each section that contains invented people or organizations with a separate sentence saying which of them are invented.
 
-**The simulation prompt** has three to six sentences: the event that starts the discussion, the audience and place, the period, and what the report should explain. Ask which objections appear and who raises them, which arguments change minds, who influences whom, and what remains unclear. Ask it to explore reactions, not to predict sales. Never ask for a purchase percentage, a sales forecast or a market size: the simulation cannot know them.
+**The simulation prompt** has three to six sentences: the event that starts the discussion, the audience and place, the period, and what the report should explain. Name the product, the price and, when a message is being tested, its exact words. Ask which objections appear and who raises them, which arguments change minds, who influences whom, and what remains unclear. Ask it to explore reactions, not to predict sales. Never ask for a percentage, a score, a probability, a sales forecast or a market size: the simulation cannot know them, and the report would make them up. Never say how people will react or plan events for the discussion, such as "after a day the outrage grows": the report would only repeat it.
 
 ## Step 5: Check, then deliver
 
@@ -133,7 +135,8 @@ Check each point and fix what fails:
 - Can each actor's paragraph be understood alone?
 - Are supporters, undecided and sceptics roughly balanced, each for concrete reasons? A cast that is mostly against tilts the result as much as one that is mostly in favour.
 - Do any two actors say the same thing? Change or merge them.
-- Are the user's unproven claims written as beliefs?
+- Are the user's unproven claims written as beliefs, with the name of the person who believes them in the same sentence?
+- Do the prompt and the first section name the event, the product, the price and the message? Does the prompt contain no expected reaction, planned event or request for a number?
 - Is every number and claim about a real organization from the user or a source?
 - Would someone who opposes the idea find the description fair?
 
@@ -142,11 +145,14 @@ Deliver:
 2. The simulation prompt in a code block in the chat, even when you deliver files.
 3. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
-Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
+Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
 
 ## Comparing variants
 
-To compare two prices or messages, make two documents that differ **only** in that one thing, with the same cast and prompt. Run each at least twice: results vary between runs, and a difference smaller than that variation means nothing.
+To compare two prices or messages, make two documents and two prompts that differ **only** in that one thing. Tell the user the limits before they pay for the runs:
+- MiroFish creates new characters from every upload, so the casts are similar, not identical. "Start over" keeps the characters but deletes the previous discussion.
+- Run each variant at least twice, better three times, each as a new upload. If two runs of the same variant differ as much as the variants do, the comparison shows nothing.
+- Decide before the runs what would count as a difference, for example "the same objection in every run of A and in none of B". Compare which objections appear and who raises them, not how many.
 
 ## Reading the result
 
