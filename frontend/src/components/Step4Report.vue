@@ -32,12 +32,13 @@
         <div v-if="complete" class="wf-actions">
           <router-link class="wf-button" :to="{ name: 'Interaction', params: { reportId } }">{{ $t('step4.talk') }}</router-link>
           <button type="button" class="wf-link" @click="download">{{ $t('step4.download') }}</button>
+          <a v-if="simulationId" :href="exportUrl(simulationId)" download>{{ $t('step4.export') }}</a>
           <router-link v-if="simulationId" :to="{ name: 'SimulationRun', params: { simulationId } }">
             {{ $t('step4.discussion') }}
           </router-link>
         </div>
 
-        <p v-if="complete" class="caution wf-muted">{{ $t('step4.caution') }}</p>
+        <p v-if="complete" class="caution wf-muted">{{ $t('step4.caution') }} {{ $t('step4.exportHint') }}</p>
 
         <nav :aria-label="$t('step4.contents')">
           <h2>{{ $t('step4.contents') }}</h2>
@@ -72,6 +73,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getAgentLog, getReport } from '../api/report'
+import { exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import TechnicalLog from './TechnicalLog.vue'
 

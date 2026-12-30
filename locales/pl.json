@@ -161,6 +161,8 @@
     "home": "Strona startowa",
     "talk": "Porozmawiaj z uczestnikami",
     "download": "Pobierz raport",
+    "export": "Pobierz wszystko",
+    "exportHint": "Aby sprawdzić raport, pobierz wszystko i przekaż plik Claude'owi z umiejętnością MiroFish.",
     "discussion": "Zobacz dyskusję",
     "caution": "To wynik symulacji, nie badania prawdziwych ludzi. Pokazuje możliwe reakcje i argumenty. Najważniejsze wnioski sprawdź na prawdziwych odbiorcach.",
     "contents": "Spis treści",

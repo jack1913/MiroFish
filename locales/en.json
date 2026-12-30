@@ -161,6 +161,8 @@
     "home": "Start page",
     "talk": "Talk to the people",
     "download": "Download the report",
+    "export": "Download everything",
+    "exportHint": "To check the report, download everything and give the file to Claude with the MiroFish skill.",
     "discussion": "See the discussion",
     "caution": "This is the result of a simulation, not a study of real people. It shows possible reactions and arguments. Check the key conclusions with your real audience.",
     "contents": "Contents",

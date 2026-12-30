@@ -1,0 +1,63 @@
+"""One Markdown file with a whole run, so a person or Claude can check its report."""
+
+import json
+import os
+from typing import Any, Dict, List
+
+from ..models.project import ProjectManager
+from .report_agent import ReportManager
+from .report_evidence import ReportEvidence
+from .simulation_manager import SimulationManager
+from .simulation_runner import SimulationRunner
+
+
+def _cast(manager: SimulationManager, simulation_id: str) -> List[str]:
+    config = manager.get_simulation_config(simulation_id) or {}
+    profiles: List[Dict[str, Any]] = []
+    if os.path.exists(os.path.join(manager.SIMULATION_DATA_DIR, simulation_id, "reddit_profiles.json")):
+        profiles = manager.get_profiles(simulation_id, platform="reddit")
+    lines = []
+    for agent in config.get("agent_configs", []):
+        index = agent["agent_id"]
+        persona = profiles[index].get("persona", "") if index < len(profiles) else ""
+        lines.append(
+            f"### {agent['entity_name']}\n\n"
+            f"Type: {agent.get('entity_type')}. Attitude at the start: {agent.get('stance') or 'unknown'}.\n\n"
+            f"{persona}"
+        )
+    return lines
+
+
+def _interviews(simulation_id: str, names: Dict[int, str]) -> List[str]:
+    # The same question is usually put to many people.
+    answers: Dict[str, List[str]] = {}
+    for entry in reversed(SimulationRunner.get_interview_history(simulation_id, limit=100000)):
+        name = names.get(entry["agent_id"], f"Agent {entry['agent_id']}")
+        response = entry["response"]
+        text = response if isinstance(response, str) else json.dumps(response, ensure_ascii=False)
+        answers.setdefault(entry["prompt"], []).append(f"**{name}** ({entry['platform']}): {text}")
+    return [
+        f"### Question\n\n{prompt}\n\n" + "\n\n".join(replies) for prompt, replies in answers.items()
+    ]
+
+
+def export_run(simulation_id: str) -> str:
+    manager = SimulationManager()
+    simulation = manager.get_simulation(simulation_id)
+    if simulation is None:
+        raise LookupError(simulation_id)
+    project = ProjectManager.get_project(simulation.project_id)
+    evidence = ReportEvidence.from_simulation(simulation_id)
+    report = ReportManager.get_report_by_simulation(simulation_id)
+    sections = {
+        "Simulation prompt": project.simulation_requirement if project else "",
+        "Numbers counted by the program": json.dumps(evidence.statistics(), ensure_ascii=False, indent=2),
+        "Report": report.markdown_content if report else "",
+        "Posts and comments": evidence.read(limit=len(evidence.statements) or 1),
+        "Answers after the discussion": "\n\n".join(_interviews(simulation_id, evidence.names)),
+        "People": "\n\n".join(_cast(manager, simulation_id)),
+        "Input document": evidence.document,
+    }
+    return f"# MiroFish run {simulation_id}\n\n" + "\n\n".join(
+        f"# PART: {title}\n\n{content or '(none)'}" for title, content in sections.items()
+    ) + "\n"

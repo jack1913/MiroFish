@@ -75,7 +75,7 @@ class ReportEvidence:
             document: 用户上传的文档
         """
         self._actions = sorted(actions, key=lambda action: action.timestamp)
-        self._names = names
+        self.names = names
         self.document = document
         self._document_statement = Statement("", "", document, "document")
         self.interviews_asked = 0
@@ -167,9 +167,9 @@ class ReportEvidence:
             per_author[statement.author] = per_author.get(statement.author, 0) + 1
         busiest = sorted(per_author.values(), reverse=True)[:5]
         return {
-            "accounts": len(self._names),
+            "accounts": len(self.names),
             "speakers": len(per_author),
-            "silent": [name for name in self._names.values() if name not in per_author],
+            "silent": [name for name in self.names.values() if name not in per_author],
             "statements": len(said),
             "reactions": sum(a.action_type in _REACTIONS for a in self._actions),
             "rounds": max((a.round_num for a in self._actions), default=0),

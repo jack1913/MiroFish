@@ -161,6 +161,8 @@
     "home": "首页",
     "talk": "与参与者交谈",
     "download": "下载报告",
+    "export": "下载全部内容",
+    "exportHint": "如需核查报告，请下载全部内容，并连同 MiroFish 技能一起交给 Claude。",
     "discussion": "查看讨论",
     "caution": "这是模拟结果，而不是对真实人群的调查。它展示可能出现的反应和论点。请向真实受众核实关键结论。",
     "contents": "目录",

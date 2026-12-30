@@ -6,7 +6,7 @@ Step2: 实体读取与过滤、OASIS模拟准备与运行（全程自动化）
 import os
 import traceback
 from contextlib import nullcontext
-from flask import request, jsonify, send_file
+from flask import Response, request, jsonify, send_file
 
 from . import simulation_bp
 from .graph import project_lock
@@ -14,6 +14,7 @@ from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
+from ..services.run_export import export_run
 from ..services.simulation_manager import SimulationManager, SimulationStatus
 from ..services.simulation_runner import (
     SimulationRunner,
@@ -1834,6 +1835,23 @@ def stop_simulation():
 
 
 # ============== 实时状态监控接口 ==============
+
+@simulation_bp.route('/<simulation_id>/export', methods=['GET'])
+def export_simulation(simulation_id: str):
+    """下载整次运行：提示词、报告、全部发言和回答、人物、文档"""
+    try:
+        text = export_run(simulation_id)
+    except LookupError:
+        return jsonify({
+            "success": False,
+            "error": t('api.simulationNotFound', id=simulation_id)
+        }), 404
+    return Response(
+        text,
+        mimetype='text/markdown',
+        headers={"Content-Disposition": f"attachment; filename=mirofish-{simulation_id}.md"}
+    )
+
 
 @simulation_bp.route('/<simulation_id>/run-status', methods=['GET'])
 def get_run_status(simulation_id: str):

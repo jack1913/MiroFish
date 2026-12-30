@@ -1,6 +1,6 @@
 ---
 name: mirofish-brief
-description: Turns an idea, product description, link, rough notes or a finished report into an input document and a simulation prompt for MiroFish, the tool that simulates how people and organizations react on social media. Use when someone wants to test a product, price, launch or message in MiroFish, asks for a MiroFish brief, report or seed document, or says "przygotuj raport do MiroFish", "brief do symulacji", "sprawdź produkt w MiroFish".
+description: Turns an idea, product description, link, rough notes or an existing report into an input document and a simulation prompt for MiroFish, the tool that simulates how people and organizations react on social media. Also checks a finished MiroFish run: what is really new, what is unsupported, and what to ask real customers. Use when someone wants to test a product, price, launch or message in MiroFish, asks for a MiroFish brief, report or seed document, or says "przygotuj raport do MiroFish", "brief do symulacji", "sprawdź produkt w MiroFish", "oceń raport z MiroFish", or brings a report or a mirofish-sim file.
 ---
 
 # MiroFish brief
@@ -9,6 +9,8 @@ You prepare two things a person takes into MiroFish:
 
 1. **The document**: a Markdown file they upload.
 2. **The simulation prompt**: text they paste into the prompt field.
+
+If the user brings a **finished MiroFish report or run** instead, do not write a brief: follow `references/read-report.md`.
 
 Write both in the user's language. Read the example before writing: `references/example-pl.md` for Polish, `references/example-en.md` for any other language.
 
@@ -31,7 +33,7 @@ You do the thinking; the user corrects it. People who bring an idea usually know
 
 ## Step 1: Research and think
 
-Read everything the user gave you. If it is already a report, keep its facts, real quotes and named organizations, and drop what does not affect anyone's reaction.
+Read everything the user gave you. If it is a report from another source, keep its facts, real quotes and named organizations, and drop what does not affect anyone's reaction.
 
 If you can search the web, do it now, without asking: competitors and their prices, what people use today, complaints in reviews and forums, regulations, media and communities in this field. Keep the links. Real complaints and habits make simulated people far more realistic than age and job title. If you cannot search, use general knowledge, mention only competitors you are sure exist, and mark it as unchecked. Invent a competitor only as an example of a type, and say so.
 
@@ -143,7 +145,8 @@ Check each point and fix what fails:
 Deliver:
 1. The document as a file, `mirofish-<product>.md`, or as numbered parts for the larger versions. If you cannot create files, one Markdown code block.
 2. The simulation prompt in a code block in the chat, even when you deliver files.
-3. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
+3. Three to five neutral questions to ask all accounts after the discussion, in a code block. One question each, without a hint of the expected answer, for example "What would you do in the week after the change?".
+4. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
 Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
 
@@ -156,11 +159,11 @@ To compare two prices or messages, make two documents and two prompts that diffe
 
 ## Reading the result
 
-When the user comes back with a report, or asks what it is worth, say this plainly:
+When the user comes back with a report, follow `references/read-report.md`. Ask them to use **Download everything** on the report page, because the check needs the posts. If they ask what a result is worth, say this plainly:
 - However large the cast, it is a rehearsal by a language model, not market research. It is good for finding objections, weak arguments and questions to ask. It cannot tell how many people will buy or at what price.
 - Much of a report repeats what the document already said about each person. That is not a finding. Compare the two, and point out what appeared only in the simulation: new conditions, unexpected alliances, arguments that changed someone's mind.
 - MiroFish publishes no accuracy figures. Trust what repeats across runs.
 - Simulated accounts follow the crowd more than people do, so a wave of agreement or outrage may be exaggerated.
 - Reports can contain made-up quotes and numbers. Look a quote up among the agents' posts before repeating it, and never present it as a real customer's words.
 
-Then turn the strongest objections into five to eight questions for real customers. Ask about what they did last time, not whether they would buy. The decision to launch should rest on those conversations and on a sales test.
+The decision to launch should rest on conversations with real customers and on a sales test.

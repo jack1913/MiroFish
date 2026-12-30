@@ -186,3 +186,7 @@ export const interviewAgents = (data) => {
 export const getSimulationHistory = (limit = 20) => {
   return service.get('/api/simulation/history', { params: { limit } })
 }
+
+/** 整次运行的下载地址：报告、全部发言、人物和文档 */
+export const exportUrl = (simulationId) =>
+  `${import.meta.env.VITE_API_BASE_URL || ''}/api/simulation/${simulationId}/export`
