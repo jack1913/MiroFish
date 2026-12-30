@@ -16,7 +16,8 @@ MAX_INSERTED_CHARS = 600
 MIN_QUOTE_CHARS = 25
 MIN_QUOTE_CHARS_CJK = 10
 
-_CITATION = re.compile(r"\s*\[((?:P|I)\d+)\]")
+_CITATION = re.compile(r"\s*\[((?:P|I)\d+(?:\s*[,;、，]\s*(?:P|I)\d+)*)\]")
+_NUMBER = re.compile(r"[PI]\d+")
 _INLINE_QUOTE = re.compile(r"“([^“”\n]+)”|„([^„”\n]+)”|「([^「」\n]+)」|«([^«»\n]+)»|\"([^\"\n]+)\"")
 _PERCENTAGE = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 _KINDS = {"CREATE_POST": "post", "QUOTE_POST": "quote", "CREATE_COMMENT": "comment"}
@@ -119,6 +120,14 @@ class ReportEvidence:
             own_id = {"post": args.get("post_id"), "quote": args.get("new_post_id"),
                       "comment": args.get("comment_id")}[kind]
             liked = (action.platform, "comment" if kind == "comment" else "post", own_id)
+            # Opening posts are published on both platforms.
+            repeated = next((
+                s for s in self.statements.values()
+                if s.author == action.agent_name and s.text == text
+            ), None)
+            if repeated:
+                repeated.likes += likes.get(liked, 0)
+                continue
             number = f"P{len(self.statements) + 1}"
             self.statements[number] = Statement(
                 number, action.agent_name, text, kind, action.round_num,
@@ -205,7 +214,10 @@ class ReportEvidence:
         return next((s for s in self.statements.values() if s.contains(passage)), None)
 
     def _check_blockquote(self, content: str) -> str:
-        cited = [self.statements.get(number) for number in _CITATION.findall(content)]
+        cited = [
+            self.statements.get(number)
+            for group in _CITATION.findall(content) for number in _NUMBER.findall(group)
+        ]
         cited = [statement for statement in cited if statement]
         content = _CITATION.sub("", content).strip()
         marked = _INLINE_QUOTE.search(content)
@@ -235,7 +247,15 @@ class ReportEvidence:
             self.unsupported_quotes += 1
             return passage
 
-        return _INLINE_QUOTE.sub(check, _CITATION.sub("", text))
+        def keep_posts(match: re.Match) -> str:
+            # Posts can be looked up in the export; interview numbers cannot.
+            numbers = [
+                number for number in _NUMBER.findall(match.group(1))
+                if number in self.statements and number.startswith("P")
+            ]
+            return f" [{', '.join(numbers)}]" if numbers else ""
+
+        return _INLINE_QUOTE.sub(check, _CITATION.sub(keep_posts, text))
 
     def _check_figures(self, text: str) -> None:
         known = {

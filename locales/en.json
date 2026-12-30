@@ -401,6 +401,8 @@
     "aboutSilent": "Took part but wrote nothing: {names}.",
     "aboutBusiest": "The five most active accounts wrote {share}% of everything.",
     "aboutInterviews": "{people} people answered questions after the discussion. Their answers are marked as interviews.",
+    "aboutNoInterviews": "Nobody could be interviewed after the discussion, because the simulation was no longer running.",
+    "aboutReferences": "Numbers such as P12 refer to posts and comments in the file from \"Download everything\".",
     "aboutQuotes": "{count} of {checked} passages in quotation marks were not found in what was said. Their quotation marks were removed; treat them as a summary.",
     "aboutFigures": "Percentages that appear in neither the document nor the discussion: {figures}. Do not rely on them.",
     "aboutLimits": "Language models played invented people. The simulation can show possible objections and reasons. It cannot tell how many real people would react this way, buy, or pay a given price. One account is one voice, not a group. Check the strongest objections with real people.",

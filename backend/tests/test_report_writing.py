@@ -240,3 +240,28 @@ def test_progress_of_a_new_report_is_not_hidden_by_an_older_one(monkeypatch):
 
     assert status(task_id=task_id, simulation_id="sim")["status"] == "pending"
     assert status(simulation_id="sim")["report_id"] == "old"
+
+
+def test_the_plain_answer_is_requested_in_the_language_of_the_report(monkeypatch, tmp_path):
+    """A Chinese request with the rule at its end was answered in Chinese."""
+    _, model = _report(monkeypatch, tmp_path, TOOL, TOOL, "Final Answer: Done.")
+
+    request = model.requests[0].replace(DOCUMENT, "")
+    assert not any("\u4e00" <= character <= "\u9fff" for character in request)
+
+
+def test_the_closing_section_admits_that_nobody_could_be_interviewed(monkeypatch, tmp_path):
+    agent, _ = _agent(monkeypatch, tmp_path)
+    agent.evidence.interviews_asked = 3
+
+    content = agent._about_section().content
+
+    assert t("report.aboutNoInterviews") in content
+    assert t("report.aboutInterviews", people=0) not in content
+
+
+def test_the_closing_section_explains_references(monkeypatch, tmp_path):
+    text, _ = _report(monkeypatch, tmp_path, TOOL, TOOL, "Final Answer: She doubts it [P1].")
+
+    assert "She doubts it [P1]." in text
+    assert t("report.aboutReferences") in text

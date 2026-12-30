@@ -401,6 +401,8 @@
     "aboutSilent": "参与但没有发言：{names}。",
     "aboutBusiest": "最活跃的五个账号写了全部发言的 {share}%。",
     "aboutInterviews": "讨论结束后有 {people} 人回答了提问，这些回答标注为采访。",
+    "aboutNoInterviews": "讨论结束后无法采访任何人，因为模拟已不在运行。",
+    "aboutReferences": "P12 之类的编号对应“下载全部内容”文件中的帖子和评论。",
     "aboutQuotes": "{checked} 处引号内容中有 {count} 处在发言中找不到，已去掉引号，请视为概括。",
     "aboutFigures": "既不在文档也不在讨论中的百分比：{figures}。请勿依赖。",
     "aboutLimits": "虚构的人物由语言模型扮演。模拟可以显示可能的反对意见及其理由，不能说明现实中有多少人会这样反应、购买或接受某个价格。一个账号只是一个声音，不代表一个群体。请与真实的人核实最强烈的反对意见。",

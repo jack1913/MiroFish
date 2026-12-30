@@ -149,3 +149,28 @@ def test_statistics_count_people_once_across_platforms():
     assert (stats["accounts"], stats["speakers"], stats["statements"]) == (4, 3, 3)
     assert stats["silent"] == ["Marta Z"]
     assert stats["reactions"] == 1
+
+
+def test_the_same_opening_post_on_both_platforms_is_one_statement():
+    text = {"content": "The price is 49 now.", "post_id": 1}
+    evidence = ReportEvidence([
+        _action("Anna Nowak", "CREATE_POST", text, platform="twitter", round_num=0, second=1),
+        _action("Anna Nowak", "CREATE_POST", text, platform="reddit", round_num=0, second=2),
+        _action("Ewa Lis", "LIKE_POST", {"post_id": 1}, platform="twitter", second=3),
+        _action("Ewa Lis", "LIKE_POST", {"post_id": 1}, platform="reddit", second=4),
+    ], NAMES, "")
+
+    assert list(evidence.statements) == ["P1"]
+    assert evidence.statements["P1"].likes == 2
+
+
+def test_references_in_a_sentence_stay_only_when_they_exist():
+    text = _evidence().check("She doubts it [P1, P2]. He agrees [P3][P88]. Others [P77, P78] too.")
+
+    assert text == "She doubts it [P1, P2]. He agrees [P3]. Others too."
+
+
+def test_a_block_quote_may_cite_several_statements():
+    text = _evidence().check('> "Ask for a yearly price first." [P1, P3]')
+
+    assert text == '> "Ask for a yearly price first."\n> — ' + _evidence().statements["P3"].source()

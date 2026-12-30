@@ -401,6 +401,8 @@
     "aboutSilent": "Wzięli udział, ale nic nie napisali: {names}.",
     "aboutBusiest": "Pięć najaktywniejszych kont napisało {share}% wszystkich wypowiedzi.",
     "aboutInterviews": "Liczba osób, które odpowiedziały na pytania po dyskusji: {people}. Ich odpowiedzi są oznaczone jako rozmowy.",
+    "aboutNoInterviews": "Po dyskusji nie udało się nikogo zapytać, bo symulacja już nie działała.",
+    "aboutReferences": "Numery takie jak P12 oznaczają wpisy i komentarze w pliku z „Pobierz wszystko”.",
     "aboutQuotes": "{count} z {checked} fragmentów w cudzysłowie nie znaleziono w wypowiedziach. Usunięto im cudzysłów; traktuj je jako streszczenie.",
     "aboutFigures": "Procenty, których nie ma ani w dokumencie, ani w dyskusji: {figures}. Nie opieraj się na nich.",
     "aboutLimits": "Zmyślone osoby odgrywał model językowy. Symulacja może pokazać możliwe zastrzeżenia i ich powody. Nie powie, ile prawdziwych osób tak zareaguje, kupi produkt lub zapłaci daną cenę. Jedno konto to jeden głos, a nie grupa. Najmocniejsze zastrzeżenia sprawdź w rozmowach z prawdziwymi ludźmi.",

@@ -673,14 +673,17 @@ SECTION_USER_PROMPT_TEMPLATE = """\
 
 # ── 仅凭文档的对照回答 ──
 
+# 全部用英文书写：中文提示词会使模型用中文回答
 BASELINE_PROMPT = """\
-阅读下面的文档，不做任何模拟，直接回答：文档中的人物和群体对这件事可能有哪些反应和反对意见？
-列出最多6条，每条一句话，写明是谁和为什么。只写列表，不要标题、开场白或结尾。
+Read the document below. Without simulating anything, answer directly: how might the \
+people and groups in it react to this event, and what might they object to?
+List at most 6 points, one sentence each, naming who and why. Write only the list: \
+no heading, introduction or closing remark.
 
-【问题】
+QUESTION
 {simulation_requirement}
 
-【文档】
+DOCUMENT
 {document}"""
 
 # ── ReACT 循环内消息模板 ──
@@ -1129,8 +1132,10 @@ class ReportAgent:
             lines.append(t("report.aboutSilent", names=", ".join(stats["silent"])))
         if stats["speakers"] > 10:
             lines.append(t("report.aboutBusiest", share=stats["busiest_share"]))
-        if evidence.interviews_asked:
+        if stats["interviewed"]:
             lines.append(t("report.aboutInterviews", people=stats["interviewed"]))
+        elif evidence.interviews_asked:
+            lines.append(t("report.aboutNoInterviews"))
         if evidence.unsupported_quotes:
             lines.append(t(
                 "report.aboutQuotes",
@@ -1138,6 +1143,7 @@ class ReportAgent:
             ))
         if evidence.unsupported_figures:
             lines.append(t("report.aboutFigures", figures=", ".join(evidence.unsupported_figures)))
+        lines.append(t("report.aboutReferences"))
         content = "\n".join(f"- {line}" for line in lines)
         content += f"\n\n{t('report.aboutLimits')}"
         content += f"\n\n**{t('report.aboutBaseline')}**\n\n{self.baseline}"
