@@ -133,6 +133,8 @@
     "text_finished": "Przejrzyj wypowiedzi albo od razu utwórz raport, który odpowie na twoje pytanie.",
     "text_idle": "Wróć do postaci, wybierz długość i rozpocznij dyskusję.",
     "failed": "Coś poszło nie tak.",
+    "failedTurnsTitle": "Brakuje wielu wypowiedzi.",
+    "failedTurnsText": "{failed} z {total} wywołań modelu AI nie powiodło się, więc część osób nie mogła wziąć udziału. Nie opieraj się na tym wyniku. Ostatni powód: {error}",
     "round": "Runda {current} z {total}",
     "createReport": "Utwórz raport",
     "openReport": "Otwórz raport",

@@ -122,8 +122,9 @@ const loadSimulationData = async () => {
           addLog(t('log.projectLoadSuccess', { id: projRes.data.project_id }))
           
           // 获取 graph 数据
-          if (projRes.data.graph_id) {
-            await loadGraph(projRes.data.graph_id)
+          const graphId = simData.run_graph_id || projRes.data.graph_id
+          if (graphId) {
+            await loadGraph(graphId)
           }
         }
       }
@@ -157,9 +158,16 @@ const loadGraph = async (graphId) => {
   }
 }
 
-const refreshGraph = () => {
-  if (projectData.value?.graph_id) {
-    loadGraph(projectData.value.graph_id)
+// 讨论开始时才会创建自己的图谱副本，因此每次刷新都重新读取其 ID
+const refreshGraph = async () => {
+  try {
+    const { data } = await getSimulation(currentSimulationId.value)
+    const graphId = data.run_graph_id || data.graph_id
+    if (graphId) {
+      await loadGraph(graphId)
+    }
+  } catch (err) {
+    addLog(t('log.graphLoadFailed', { error: err.message }))
   }
 }
 

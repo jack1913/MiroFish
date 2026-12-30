@@ -287,3 +287,33 @@ def test_unusual_attribute_names_are_accepted(name):
 
 def test_entity_type_names_never_start_with_a_digit():
     assert _to_pascal_case("5g provider") == "Type5gProvider"
+
+
+def test_a_copied_graph_grows_without_changing_the_original(store):
+    store.set_ontology("copy-seed", ONTOLOGY)
+    add(store, "copy-seed", "Person:Anna CRITICIZES Organization:Council.")
+
+    store.copy_graph("copy-seed", "copy-run")
+    add(store, "copy-run", "Person:Ewa CRITICIZES Organization:Council.")
+
+    assert {node.name for node in store.get_nodes("copy-seed")} == {"Anna", "Council"}
+    assert {node.name for node in store.get_nodes("copy-run")} == {"Anna", "Ewa", "Council"}
+    assert len(store.search("copy-run", "Anna").edges) > 0
+
+
+def test_copying_again_starts_from_the_original(store):
+    store.set_ontology("again-seed", ONTOLOGY)
+    add(store, "again-seed", "Person:Anna CRITICIZES Organization:Council.")
+    store.copy_graph("again-seed", "again-run")
+    add(store, "again-run", "Person:Ewa CRITICIZES Organization:Council.")
+
+    store.copy_graph("again-seed", "again-run")
+
+    assert {node.name for node in store.get_nodes("again-run")} == {"Anna", "Council"}
+
+
+def test_copying_needs_an_existing_graph(store):
+    with pytest.raises(GraphNotFoundError):
+        store.copy_graph("missing", "missing-run")
+    with pytest.raises(GraphNotFoundError):
+        store.get_nodes("missing-run")

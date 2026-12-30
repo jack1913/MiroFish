@@ -1,0 +1,123 @@
+"""Every discussion writes to its own copy of the document's graph."""
+
+from types import SimpleNamespace
+
+import pytest
+from flask import Flask
+
+from app.api import graph as graph_api
+from app.api import report as report_api
+from app.api import simulation as simulation_api
+from app.models.project import ProjectManager, ProjectStatus
+from app.services import simulation_manager as manager_module
+from app.services.report_agent import ReportManager
+from app.services.simulation_manager import SimulationManager, SimulationStatus
+from app.services.simulation_runner import (
+    RunnerStatus,
+    SimulationRunner,
+    SimulationRunState,
+)
+from app.utils.zep_lifecycle import get_graph_readers, unregister_graph_reader
+
+
+@pytest.fixture
+def world(monkeypatch, tmp_path):
+    simulations = str(tmp_path / "simulations")
+    monkeypatch.setattr(ProjectManager, "PROJECTS_DIR", str(tmp_path / "projects"))
+    monkeypatch.setattr(ReportManager, "REPORTS_DIR", str(tmp_path / "reports"))
+    monkeypatch.setattr(SimulationManager, "SIMULATION_DATA_DIR", simulations)
+    monkeypatch.setattr(SimulationRunner, "RUN_STATE_DIR", simulations)
+    monkeypatch.setattr(SimulationRunner, "_run_states", {})
+
+    calls = SimpleNamespace(copied=[], deleted=[], started=[])
+    store = SimpleNamespace(copy_graph=lambda source, target: calls.copied.append((source, target)))
+    monkeypatch.setattr(manager_module, "get_graph_store", lambda: store)
+    monkeypatch.setattr(
+        graph_api, "GraphBuilderService", lambda: SimpleNamespace(delete_graph=calls.deleted.append))
+
+    def start(_cls, **kwargs):
+        calls.started.append(kwargs["graph_id"])
+        return SimulationRunState(simulation_id=kwargs["simulation_id"])
+
+    monkeypatch.setattr(SimulationRunner, "start_simulation", classmethod(start))
+    monkeypatch.setattr(simulation_api, "_check_simulation_prepared", lambda _id: (True, {}))
+
+    project = ProjectManager.create_project()
+    project.graph_id = "seed"
+    project.status = ProjectStatus.GRAPH_COMPLETED
+    project.simulation_requirement = "?"
+    ProjectManager.save_project(project)
+    return SimpleNamespace(calls=calls, project=project)
+
+
+def _simulation(world):
+    manager = SimulationManager()
+    state = manager.create_simulation(world.project.project_id, "seed")
+    state.status = SimulationStatus.READY
+    manager._save_simulation_state(state)
+    return state.simulation_id
+
+
+def _post(function, *args, **payload):
+    with Flask(__name__).test_request_context(method="POST", json=payload):
+        result = function(*args)
+    response, status = result if isinstance(result, tuple) else (result, result.status_code)
+    return response.get_json(), status
+
+
+def _start(simulation_id):
+    return _post(simulation_api.start_simulation, simulation_id=simulation_id,
+                 enable_graph_memory_update=True)
+
+
+def test_two_discussions_of_one_project_do_not_share_a_graph(world):
+    first, second = _simulation(world), _simulation(world)
+
+    assert _start(first)[1] == 200
+    assert _start(second)[1] == 200
+
+    assert [source for source, _ in world.calls.copied] == ["seed", "seed"]
+    assert world.calls.started == [target for _, target in world.calls.copied]
+    assert len({"seed", *world.calls.started}) == 3
+
+
+def test_the_page_can_find_the_graph_of_the_discussion(world):
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+
+    assert SimulationManager().get_simulation(simulation_id).to_dict()["run_graph_id"] == (
+        world.calls.started[0])
+
+
+def test_the_report_reads_the_graph_of_its_own_discussion(world, monkeypatch):
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+    SimulationRunner._save_run_state(
+        SimulationRunState(simulation_id=simulation_id, runner_status=RunnerStatus.COMPLETED))
+    parked = []
+    monkeypatch.setattr(report_api.threading, "Thread", lambda target, daemon: SimpleNamespace(
+        start=lambda: parked.append(target)))
+
+    body, status = _post(report_api.generate_report, simulation_id=simulation_id)
+
+    run_graph = world.calls.started[0]
+    report_id = body["data"]["report_id"]
+    try:
+        assert status == 200
+        assert get_graph_readers(run_graph) == [report_id]
+        # Neither the copy nor the original may go while the report reads it.
+        assert _start(simulation_id)[1] == 409
+        assert _post(graph_api.reset_project, world.project.project_id)[1] == 409
+        assert _post(graph_api.delete_project, world.project.project_id)[1] == 409
+        assert world.calls.deleted == []
+    finally:
+        unregister_graph_reader(run_graph, report_id)
+
+
+def test_deleting_a_project_deletes_the_graphs_of_its_discussions(world, monkeypatch):
+    monkeypatch.setattr(SimulationRunner, "close_idle_environment", classmethod(lambda *_: None))
+    _start(_simulation(world))
+
+    assert _post(graph_api.delete_project, world.project.project_id)[1] == 200
+
+    assert sorted(world.calls.deleted) == sorted(["seed", world.calls.started[0]])

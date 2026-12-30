@@ -133,6 +133,11 @@ class SimulationRunState:
     twitter_actions_count: int = 0
     reddit_actions_count: int = 0
     
+    # 模型调用统计：调用失败的账号与选择沉默的账号在动作日志中看起来一样
+    turns: int = 0
+    failed_turns: int = 0
+    last_turn_error: Optional[str] = None
+    
     # 平台完成状态（通过检测 actions.jsonl 中的 simulation_end 事件）
     twitter_completed: bool = False
     reddit_completed: bool = False
@@ -189,6 +194,9 @@ class SimulationRunState:
             "twitter_actions_count": self.twitter_actions_count,
             "reddit_actions_count": self.reddit_actions_count,
             "total_actions_count": self.twitter_actions_count + self.reddit_actions_count,
+            "turns": self.turns,
+            "failed_turns": self.failed_turns,
+            "last_turn_error": self.last_turn_error,
             "started_at": self.started_at,
             "updated_at": self.updated_at,
             "completed_at": self.completed_at,
@@ -329,6 +337,9 @@ class SimulationRunner:
                 reddit_completed=data.get("reddit_completed", False),
                 twitter_actions_count=data.get("twitter_actions_count", 0),
                 reddit_actions_count=data.get("reddit_actions_count", 0),
+                turns=data.get("turns", 0),
+                failed_turns=data.get("failed_turns", 0),
+                last_turn_error=data.get("last_turn_error"),
                 started_at=data.get("started_at"),
                 updated_at=data.get("updated_at", datetime.now().isoformat()),
                 completed_at=data.get("completed_at"),
@@ -929,6 +940,11 @@ class SimulationRunner:
                                 elif event_type == "round_end":
                                     round_num = action_data.get("round", 0)
                                     simulated_hours = action_data.get("simulated_hours", 0)
+                                    state.turns += action_data.get("turns", 0)
+                                    state.failed_turns += action_data.get("failed_turns", 0)
+                                    state.last_turn_error = (
+                                        action_data.get("last_error") or state.last_turn_error
+                                    )
                                     
                                     # 更新各平台独立的轮次和时间
                                     if platform == "twitter":

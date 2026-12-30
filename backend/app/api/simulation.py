@@ -1680,7 +1680,9 @@ def start_simulation():
                             "prepare it again before enabling graph memory"
                         ),
                     }), 409
-                active_reports = get_graph_readers(graph_id)
+                active_reports = get_graph_readers(
+                    refreshed_state.run_graph_id or graph_id
+                )
                 if active_reports:
                     return jsonify({
                         "success": False,
@@ -1692,6 +1694,8 @@ def start_simulation():
                         "active_reports": active_reports,
                     }), 409
                 state = refreshed_state
+                state.graph_id = graph_id
+                graph_id = manager.create_run_graph(state)
                 logger.info(
                     "启用图谱记忆更新: simulation_id=%s, graph_id=%s",
                     simulation_id,

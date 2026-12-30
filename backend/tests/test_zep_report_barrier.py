@@ -151,6 +151,7 @@ def test_report_reader_lease_blocks_graph_start_and_delete(monkeypatch):
         simulation_id="sim-1",
         project_id="proj-1",
         graph_id="graph-1",
+        run_graph_id=None,
         status=SimulationStatus.READY,
     )
     project = SimpleNamespace(

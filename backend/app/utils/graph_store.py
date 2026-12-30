@@ -357,6 +357,33 @@ class GraphStore:
         self._run(delete())
         self._ontology_path(graph_id).unlink(missing_ok=True)
 
+    def copy_graph(self, source_id: str, target_id: str) -> None:
+        """Replace the target graph with a copy of the source graph."""
+
+        self._require_graph(source_id)
+
+        async def copy() -> None:
+            async with self._lock(source_id), self._lock(target_id):
+                database = self._database()
+                graphs = await database.list_graphs()
+                if target_id in graphs:
+                    await database.select_graph(target_id).delete()
+                self._graphs.pop(target_id, None)
+                if source_id in graphs:
+                    await database.select_graph(source_id).copy(target_id)
+                    # Graphiti finds nothing under another graph's group ID.
+                    target = database.select_graph(target_id)
+                    for pattern in ("MATCH (item)", "MATCH ()-[item]->()"):
+                        await target.query(
+                            f"{pattern} SET item.group_id = $id", {"id": target_id}
+                        )
+                await database.client.execute_command("SAVE")
+
+        target_path = self._ontology_path(target_id)
+        self._run(copy())
+        # The ontology file marks the graph as existing, so it comes last.
+        target_path.write_bytes(self._ontology_path(source_id).read_bytes())
+
     # ----- writes -----
 
     def add_texts(

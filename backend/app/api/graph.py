@@ -38,12 +38,24 @@ class GraphInUseError(RuntimeError):
     pass
 
 
-def _active_graph_consumers(graph_id: str) -> list[str]:
+def _run_graph_ids(simulations: list) -> list[str]:
+    """讨论写入的图谱副本；它们与文档图谱一起保护、一起删除"""
+    return [s.run_graph_id for s in simulations if s.run_graph_id]
+
+
+def _active_graph_consumers(graph_id: str, simulations: list) -> list[str]:
+    graph_ids = [graph_id, *_run_graph_ids(simulations)]
     active = {
         f"report:{reader_id}"
-        for reader_id in get_graph_readers(graph_id)
+        for used_id in graph_ids
+        for reader_id in get_graph_readers(used_id)
     }
-    for simulation_id in ZepGraphMemoryManager.get_simulation_ids_for_graph(graph_id):
+    writers = [
+        simulation_id
+        for used_id in graph_ids
+        for simulation_id in ZepGraphMemoryManager.get_simulation_ids_for_graph(used_id)
+    ]
+    for simulation_id in writers:
         finalization_lock = SimulationRunner._finalization_lock(simulation_id)
         if not finalization_lock.acquire(blocking=False):
             active.add(simulation_id)
@@ -59,9 +71,7 @@ def _active_graph_consumers(graph_id: str) -> list[str]:
             active.add(simulation_id)
         finally:
             finalization_lock.release()
-    for simulation in SimulationManager().list_simulations():
-        if simulation.graph_id != graph_id:
-            continue
+    for simulation in simulations:
         run_state = SimulationRunner.get_run_state(simulation.simulation_id)
         if run_state and run_state.runner_status in ACTIVE_RUNNER_STATUSES:
             active.add(simulation.simulation_id)
@@ -77,16 +87,23 @@ def _delete_graph_if_present(graph_id: str | None) -> None:
     # callers that also clear local references hold this re-entrant lock around
     # both operations.
     with graph_lifecycle_lock(graph_id):
-        active_simulations = _active_graph_consumers(graph_id)
+        simulations = [
+            simulation
+            for simulation in SimulationManager().list_simulations()
+            if simulation.graph_id == graph_id
+        ]
+        active_simulations = _active_graph_consumers(graph_id, simulations)
         if active_simulations:
             raise GraphInUseError(
                 f"Graph {graph_id} is in use by active consumer(s): "
                 f"{', '.join(active_simulations)}"
             )
-        try:
-            GraphBuilderService().delete_graph(graph_id)
-        except GraphNotFoundError:
-            logger.info("Graph already absent: %s", graph_id)
+        # 文档图谱最后删除：中途失败时可以再次执行
+        for used_id in [*_run_graph_ids(simulations), graph_id]:
+            try:
+                GraphBuilderService().delete_graph(used_id)
+            except GraphNotFoundError:
+                logger.info("Graph already absent: %s", used_id)
 
 
 def _clear_project_graph_reference(project) -> None:
@@ -131,7 +148,11 @@ def _project_has_active_simulation(project_id: str, simulations: list) -> bool:
     return preparing or any(
         (state := SimulationRunner.get_run_state(simulation.simulation_id))
         and state.runner_status in ACTIVE_RUNNER_STATUSES
-        or simulation.graph_id and get_graph_readers(simulation.graph_id)
+        or any(
+            get_graph_readers(used_id)
+            for used_id in (simulation.graph_id, simulation.run_graph_id)
+            if used_id
+        )
         for simulation in simulations
     )
 

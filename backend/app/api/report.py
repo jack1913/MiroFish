@@ -230,17 +230,19 @@ def generate_report():
                         }
                     })
 
+            # 较早的模拟没有自己的副本，发言写在文档图谱中
+            report_graph_id = refreshed_state.run_graph_id or graph_id
             task_manager = TaskManager()
             task_id = task_manager.create_task(
                 task_type="report_generate",
                 metadata={
                     "simulation_id": simulation_id,
-                    "graph_id": graph_id,
+                    "graph_id": report_graph_id,
                     "report_id": report_id
                 }
             )
             current_locale = get_locale()
-            register_graph_reader(graph_id, report_id)
+            register_graph_reader(report_graph_id, report_id)
 
             def run_generate():
                 set_locale(current_locale)
@@ -253,7 +255,7 @@ def generate_report():
                     )
 
                     agent = ReportAgent(
-                        graph_id=graph_id,
+                        graph_id=report_graph_id,
                         simulation_id=simulation_id,
                         simulation_requirement=simulation_requirement
                     )
@@ -289,13 +291,13 @@ def generate_report():
                     logger.error(f"报告生成失败: {str(e)}")
                     task_manager.fail_task(task_id, str(e))
                 finally:
-                    unregister_graph_reader(graph_id, report_id)
+                    unregister_graph_reader(report_graph_id, report_id)
 
             try:
                 thread = threading.Thread(target=run_generate, daemon=True)
                 thread.start()
             except Exception:
-                unregister_graph_reader(graph_id, report_id)
+                unregister_graph_reader(report_graph_id, report_id)
                 raise
         
         return jsonify({
@@ -652,7 +654,7 @@ def chat_with_report_agent():
                 "error": t('api.projectNotFound', id=state.project_id)
             }), 404
         
-        graph_id = state.graph_id or project.graph_id
+        graph_id = state.run_graph_id or state.graph_id or project.graph_id
         if not graph_id:
             return jsonify({
                 "success": False,

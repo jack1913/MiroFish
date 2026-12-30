@@ -61,6 +61,8 @@ const currentReportId = ref(route.params.reportId)
 const simulationId = ref(null)
 const projectData = ref(null)
 const graphData = ref(null)
+// 讨论写入的图谱副本；较早的模拟没有副本，使用文档图谱
+const graphId = ref(null)
 const graphLoading = ref(false)
 const systemLogs = ref([])
 
@@ -120,8 +122,9 @@ const loadReportData = async () => {
               addLog(t('log.projectLoadSuccess', { id: projRes.data.project_id }))
 
               // 获取 graph 数据
-              if (projRes.data.graph_id) {
-                await loadGraph(projRes.data.graph_id)
+              graphId.value = simData.run_graph_id || projRes.data.graph_id
+              if (graphId.value) {
+                await loadGraph()
               }
             }
           }
@@ -135,11 +138,11 @@ const loadReportData = async () => {
   }
 }
 
-const loadGraph = async (graphId) => {
+const loadGraph = async () => {
   graphLoading.value = true
   
   try {
-    const res = await getGraphData(graphId)
+    const res = await getGraphData(graphId.value)
     if (res.success) {
       graphData.value = res.data
       addLog(t('log.graphDataLoadSuccess'))
@@ -152,8 +155,8 @@ const loadGraph = async (graphId) => {
 }
 
 const refreshGraph = () => {
-  if (projectData.value?.graph_id) {
-    loadGraph(projectData.value.graph_id)
+  if (graphId.value) {
+    loadGraph()
   }
 }
 

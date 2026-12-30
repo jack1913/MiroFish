@@ -9,6 +9,11 @@
       </div>
       <p v-else-if="phase !== 'loading'" class="wf-muted">{{ $t(`step3.text_${phase}`) }}</p>
 
+      <p v-if="manyFailedTurns" class="wf-problem" role="alert">
+        <strong>{{ $t('step3.failedTurnsTitle') }}</strong>
+        {{ $t('step3.failedTurnsText', { failed: status.failed_turns, total: status.turns, error: status.last_turn_error }) }}
+      </p>
+
       <template v-if="phase === 'running' || phase === 'saving'">
         <progress class="wf-progress" max="100" :value="phase === 'saving' ? undefined : percent"></progress>
         <p v-if="phase === 'running'" class="wf-muted" role="status">
@@ -90,6 +95,8 @@ const PAGE = 30
 const POLL_INTERVAL_MS = 3000
 const STATEMENTS = ['CREATE_POST', 'QUOTE_POST', 'CREATE_COMMENT']
 const FINISHED = ['completed', 'stopped']
+// 偶尔的调用失败不影响结果；超过这个比例时讨论已不完整
+const FAILED_TURNS_LIMIT = 0.1
 
 const addLog = (message) => emit('add-log', message)
 
@@ -111,6 +118,8 @@ let active = true
 const currentRound = computed(() =>
   Math.max(status.value.twitter_current_round || 0, status.value.reddit_current_round || 0))
 const percent = computed(() => status.value.total_rounds ? (currentRound.value / status.value.total_rounds) * 100 : 0)
+
+const manyFailedTurns = computed(() => status.value.failed_turns > status.value.turns * FAILED_TURNS_LIMIT)
 
 const statements = computed(() => actions.value
   .filter(action => STATEMENTS.includes(action.action_type))

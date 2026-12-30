@@ -133,6 +133,8 @@
     "text_finished": "浏览发言，或直接生成回答你问题的报告。",
     "text_idle": "请返回人物页面，选择时长并开始讨论。",
     "failed": "出现问题。",
+    "failedTurnsTitle": "缺少大量发言。",
+    "failedTurnsText": "{total} 次 AI 模型调用中有 {failed} 次失败，部分人物未能参与。请勿依赖此结果。最近一次原因：{error}",
     "round": "第 {current} 轮，共 {total} 轮",
     "createReport": "生成报告",
     "openReport": "打开报告",

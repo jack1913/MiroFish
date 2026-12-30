@@ -133,6 +133,8 @@
     "text_finished": "Read what was said, or create the report that answers your question.",
     "text_idle": "Go back to the people, choose a length and start the discussion.",
     "failed": "Something went wrong.",
+    "failedTurnsTitle": "Many replies are missing.",
+    "failedTurnsText": "{failed} of {total} calls to the AI model failed, so some people could not take part. Do not rely on the result. Last reason: {error}",
     "round": "Round {current} of {total}",
     "createReport": "Create the report",
     "openReport": "Open the report",

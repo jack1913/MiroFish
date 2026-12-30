@@ -13,6 +13,7 @@ from datetime import datetime
 from enum import Enum
 
 from ..config import Config
+from ..utils.graph_store import get_graph_store
 from ..utils.logger import get_logger
 from .zep_entity_reader import ZepEntityReader, FilteredEntities
 from .oasis_profile_generator import OasisProfileGenerator, OasisAgentProfile
@@ -46,7 +47,10 @@ class SimulationState:
     """模拟状态"""
     simulation_id: str
     project_id: str
-    graph_id: str
+    graph_id: str  # 文档的图谱，同一项目的所有模拟共用，模拟不写入
+    
+    # 本次讨论写入的图谱副本；开始讨论时创建
+    run_graph_id: Optional[str] = None
     
     # 平台启用状态
     enable_twitter: bool = True
@@ -83,6 +87,7 @@ class SimulationState:
             "simulation_id": self.simulation_id,
             "project_id": self.project_id,
             "graph_id": self.graph_id,
+            "run_graph_id": self.run_graph_id,
             "enable_twitter": self.enable_twitter,
             "enable_reddit": self.enable_reddit,
             "status": self.status.value,
@@ -115,6 +120,7 @@ class SimulationState:
             "simulation_id": self.simulation_id,
             "project_id": self.project_id,
             "graph_id": self.graph_id,
+            "run_graph_id": self.run_graph_id,
             "status": self.status.value,
             "entities_count": self.entities_count,
             "profiles_count": self.profiles_count,
@@ -185,6 +191,7 @@ class SimulationManager:
             simulation_id=simulation_id,
             project_id=data.get("project_id", ""),
             graph_id=data.get("graph_id", ""),
+            run_graph_id=data.get("run_graph_id"),
             enable_twitter=data.get("enable_twitter", True),
             enable_reddit=data.get("enable_reddit", True),
             status=SimulationStatus(data.get("status", "created")),
@@ -240,6 +247,18 @@ class SimulationManager:
         logger.info(f"创建模拟: {simulation_id}, project={project_id}, graph={graph_id}")
         
         return state
+    
+    def create_run_graph(self, state: SimulationState) -> str:
+        """
+        为即将开始的讨论复制文档图谱
+        
+        每次开始都重新复制，因此讨论之间互不影响，重新开始也不会读到上一次的发言。
+        """
+        run_graph_id = f"{state.graph_id}_{state.simulation_id}"
+        get_graph_store().copy_graph(state.graph_id, run_graph_id)
+        state.run_graph_id = run_graph_id
+        self._save_simulation_state(state)
+        return run_graph_id
     
     def prepare_simulation(
         self,
@@ -361,7 +380,8 @@ class SimulationManager:
                 graph_id=state.graph_id,  # 传入graph_id用于图谱检索
                 parallel_count=parallel_profile_count,  # 并行生成数量
                 realtime_output_path=realtime_output_path,  # 实时保存路径
-                output_platform=realtime_platform  # 输出格式
+                output_platform=realtime_platform,  # 输出格式
+                simulation_requirement=simulation_requirement
             )
             
             state.profiles_count = len(profiles)
@@ -428,7 +448,8 @@ class SimulationManager:
                 document_text=document_text,
                 entities=filtered.entities,
                 enable_twitter=state.enable_twitter,
-                enable_reddit=state.enable_reddit
+                enable_reddit=state.enable_reddit,
+                stances={p.source_entity_uuid: p.stance for p in profiles}
             )
             
             if progress_callback:

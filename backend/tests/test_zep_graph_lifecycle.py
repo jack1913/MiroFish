@@ -104,7 +104,7 @@ def test_graph_delete_cannot_discard_an_updater_during_finalization(monkeypatch)
     lock = graph_api.SimulationRunner._finalization_lock("sim-finalizing")
     lock.acquire()
     try:
-        assert graph_api._active_graph_consumers("graph-1") == ["sim-finalizing"]
+        assert graph_api._active_graph_consumers("graph-1", []) == ["sim-finalizing"]
     finally:
         lock.release()
 
