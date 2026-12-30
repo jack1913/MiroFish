@@ -130,6 +130,11 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+from oasis_fixes import apply_oasis_fixes  # noqa: E402
+from simulation_turns import simulated_time  # noqa: E402
+
+apply_oasis_fixes()
+
 
 # IPC相关常量
 IPC_COMMANDS_DIR = "ipc_commands"
@@ -624,9 +629,7 @@ class RedditSimulationRunner:
         start_time = datetime.now()
         
         for round_num in range(total_rounds):
-            simulated_minutes = round_num * minutes_per_round
-            simulated_hour = (simulated_minutes // 60) % 24
-            simulated_day = simulated_minutes // (60 * 24) + 1
+            simulated_day, simulated_hour = simulated_time(time_config, round_num)
             
             active_agents = self._get_active_agents_for_round(
                 self.env, simulated_hour, round_num

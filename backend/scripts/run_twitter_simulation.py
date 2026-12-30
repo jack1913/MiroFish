@@ -130,8 +130,11 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+from oasis_fixes import apply_oasis_fixes  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
+from simulation_turns import simulated_time  # noqa: E402
 
+apply_oasis_fixes()
 limit_recsys_batches()
 
 
@@ -619,10 +622,10 @@ class TwitterSimulationRunner:
                 content = post.get("content", "")
                 try:
                     agent = self.env.agent_graph.get_agent(agent_id)
-                    initial_actions[agent] = ManualAction(
+                    initial_actions.setdefault(agent, []).append(ManualAction(
                         action_type=ActionType.CREATE_POST,
                         action_args={"content": content}
-                    )
+                    ))
                 except Exception as e:
                     print(f"  警告: 无法为Agent {agent_id}创建初始帖子: {e}")
             
@@ -636,9 +639,7 @@ class TwitterSimulationRunner:
         
         for round_num in range(total_rounds):
             # 计算当前模拟时间
-            simulated_minutes = round_num * minutes_per_round
-            simulated_hour = (simulated_minutes // 60) % 24
-            simulated_day = simulated_minutes // (60 * 24) + 1
+            simulated_day, simulated_hour = simulated_time(time_config, round_num)
             
             # 获取本轮激活的Agent
             active_agents = self._get_active_agents_for_round(

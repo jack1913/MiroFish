@@ -173,8 +173,11 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+from oasis_fixes import apply_oasis_fixes  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
+from simulation_turns import TurnCounter, simulated_time  # noqa: E402
 
+apply_oasis_fixes()
 limit_recsys_batches()
 
 
@@ -729,6 +732,8 @@ def fetch_new_actions_from_db(
                 simplified_args['like_id'] = action_args['like_id']
             if 'dislike_id' in action_args:
                 simplified_args['dislike_id'] = action_args['dislike_id']
+            if 'mutee_id' in action_args:
+                simplified_args['mutee_id'] = action_args['mutee_id']
             
             # 转换动作类型名称
             action_type = ACTION_TYPE_MAP.get(action, action.upper())
@@ -828,9 +833,8 @@ def _enrich_action_context(
         
         # 屏蔽用户：补充被屏蔽用户的名称
         elif action_type == 'MUTE':
-            # 从 action_args 中获取 user_id 或 target_id
-            target_id = action_args.get('user_id') or action_args.get('target_id')
-            if target_id:
+            target_id = action_args.get('mutee_id')
+            if target_id is not None:
                 target_name = _get_user_name(cursor, target_id, agent_names)
                 if target_name:
                     action_args['target_user_name'] = target_name
@@ -846,8 +850,14 @@ def _enrich_action_context(
         
         # 发表评论：补充所评论的帖子信息
         elif action_type == 'CREATE_COMMENT':
-            post_id = action_args.get('post_id')
-            if post_id:
+            # OASIS 的记录只含 comment_id，所评论的帖子要从 comment 表查出
+            cursor.execute(
+                "SELECT post_id FROM comment WHERE comment_id = ?",
+                (action_args.get('comment_id'),)
+            )
+            row = cursor.fetchone()
+            if row:
+                post_id = action_args['post_id'] = row[0]
                 post_info = _get_post_info(cursor, post_id, agent_names)
                 if post_info:
                     action_args['post_content'] = post_info.get('content', '')
@@ -1094,6 +1104,39 @@ def get_active_agents_for_round(
     return active_agents
 
 
+async def publish_opening_posts(
+    env,
+    config: Dict[str, Any],
+    db_path: str,
+    agent_names: Dict[int, str],
+    action_logger: Optional[PlatformActionLogger]
+) -> Tuple[int, int]:
+    """
+    发布初始帖子（round 0），并只记录真正写入数据库的帖子
+    
+    Returns:
+        (last_rowid, 已发布的帖子数)
+    """
+    actions: Dict[Any, List[ManualAction]] = {}
+    for post in config.get("event_config", {}).get("initial_posts", []):
+        agent = env.agent_graph.get_agent(post["poster_agent_id"])
+        actions.setdefault(agent, []).append(ManualAction(
+            action_type=ActionType.CREATE_POST,
+            action_args={"content": post["content"]}
+        ))
+    
+    if action_logger:
+        action_logger.log_round_start(0, simulated_time(config.get("time_config", {}), 0)[1])
+    if actions:
+        await env.step(actions)
+    published, last_rowid = fetch_new_actions_from_db(db_path, 0, agent_names)
+    if action_logger:
+        for action in published:
+            action_logger.log_action(round_num=0, **action)
+        action_logger.log_round_end(0, len(published))
+    return last_rowid, len(published)
+
+
 class PlatformSimulation:
     """平台模拟结果容器"""
     def __init__(self):
@@ -1169,50 +1212,11 @@ async def run_twitter_simulation(
     if action_logger:
         action_logger.log_simulation_start(config)
     
-    total_actions = 0
-    last_rowid = 0  # 跟踪数据库中最后处理的行号（使用 rowid 避免 created_at 格式差异）
-    
-    # 执行初始事件
-    event_config = config.get("event_config", {})
-    initial_posts = event_config.get("initial_posts", [])
-    
-    # 记录 round 0 开始（初始事件阶段）
-    if action_logger:
-        action_logger.log_round_start(0, 0)  # round 0, simulated_hour 0
-    
-    initial_action_count = 0
-    if initial_posts:
-        initial_actions = {}
-        for post in initial_posts:
-            agent_id = post.get("poster_agent_id", 0)
-            content = post.get("content", "")
-            try:
-                agent = result.env.agent_graph.get_agent(agent_id)
-                initial_actions[agent] = ManualAction(
-                    action_type=ActionType.CREATE_POST,
-                    action_args={"content": content}
-                )
-                
-                if action_logger:
-                    action_logger.log_action(
-                        round_num=0,
-                        agent_id=agent_id,
-                        agent_name=agent_names.get(agent_id, f"Agent_{agent_id}"),
-                        action_type="CREATE_POST",
-                        action_args={"content": content}
-                    )
-                    total_actions += 1
-                    initial_action_count += 1
-            except Exception:
-                pass
-        
-        if initial_actions:
-            await result.env.step(initial_actions)
-            log_info(f"已发布 {len(initial_actions)} 条初始帖子")
-    
-    # 记录 round 0 结束
-    if action_logger:
-        action_logger.log_round_end(0, initial_action_count)
+    last_rowid, total_actions = await publish_opening_posts(
+        result.env, config, db_path, agent_names, action_logger
+    )
+    log_info(f"已发布 {total_actions} 条初始帖子")
+    turn_counter = TurnCounter(result.agent_graph)
     
     # 主模拟循环
     time_config = config.get("time_config", {})
@@ -1236,9 +1240,7 @@ async def run_twitter_simulation(
                 main_logger.info(f"收到退出信号，在第 {round_num + 1} 轮停止模拟")
             break
         
-        simulated_minutes = round_num * minutes_per_round
-        simulated_hour = (simulated_minutes // 60) % 24
-        simulated_day = simulated_minutes // (60 * 24) + 1
+        simulated_day, simulated_hour = simulated_time(time_config, round_num)
         
         active_agents = get_active_agents_for_round(
             result.env, config, simulated_hour, round_num
@@ -1276,7 +1278,7 @@ async def run_twitter_simulation(
                 round_action_count += 1
         
         if action_logger:
-            action_logger.log_round_end(round_num + 1, round_action_count)
+            action_logger.log_round_end(round_num + 1, round_action_count, turn_counter.take())
         
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100
@@ -1360,58 +1362,11 @@ async def run_reddit_simulation(
     if action_logger:
         action_logger.log_simulation_start(config)
     
-    total_actions = 0
-    last_rowid = 0  # 跟踪数据库中最后处理的行号（使用 rowid 避免 created_at 格式差异）
-    
-    # 执行初始事件
-    event_config = config.get("event_config", {})
-    initial_posts = event_config.get("initial_posts", [])
-    
-    # 记录 round 0 开始（初始事件阶段）
-    if action_logger:
-        action_logger.log_round_start(0, 0)  # round 0, simulated_hour 0
-    
-    initial_action_count = 0
-    if initial_posts:
-        initial_actions = {}
-        for post in initial_posts:
-            agent_id = post.get("poster_agent_id", 0)
-            content = post.get("content", "")
-            try:
-                agent = result.env.agent_graph.get_agent(agent_id)
-                if agent in initial_actions:
-                    if not isinstance(initial_actions[agent], list):
-                        initial_actions[agent] = [initial_actions[agent]]
-                    initial_actions[agent].append(ManualAction(
-                        action_type=ActionType.CREATE_POST,
-                        action_args={"content": content}
-                    ))
-                else:
-                    initial_actions[agent] = ManualAction(
-                        action_type=ActionType.CREATE_POST,
-                        action_args={"content": content}
-                    )
-                
-                if action_logger:
-                    action_logger.log_action(
-                        round_num=0,
-                        agent_id=agent_id,
-                        agent_name=agent_names.get(agent_id, f"Agent_{agent_id}"),
-                        action_type="CREATE_POST",
-                        action_args={"content": content}
-                    )
-                    total_actions += 1
-                    initial_action_count += 1
-            except Exception:
-                pass
-        
-        if initial_actions:
-            await result.env.step(initial_actions)
-            log_info(f"已发布 {len(initial_actions)} 条初始帖子")
-    
-    # 记录 round 0 结束
-    if action_logger:
-        action_logger.log_round_end(0, initial_action_count)
+    last_rowid, total_actions = await publish_opening_posts(
+        result.env, config, db_path, agent_names, action_logger
+    )
+    log_info(f"已发布 {total_actions} 条初始帖子")
+    turn_counter = TurnCounter(result.agent_graph)
     
     # 主模拟循环
     time_config = config.get("time_config", {})
@@ -1435,9 +1390,7 @@ async def run_reddit_simulation(
                 main_logger.info(f"收到退出信号，在第 {round_num + 1} 轮停止模拟")
             break
         
-        simulated_minutes = round_num * minutes_per_round
-        simulated_hour = (simulated_minutes // 60) % 24
-        simulated_day = simulated_minutes // (60 * 24) + 1
+        simulated_day, simulated_hour = simulated_time(time_config, round_num)
         
         active_agents = get_active_agents_for_round(
             result.env, config, simulated_hour, round_num
@@ -1475,7 +1428,7 @@ async def run_reddit_simulation(
                 round_action_count += 1
         
         if action_logger:
-            action_logger.log_round_end(round_num + 1, round_action_count)
+            action_logger.log_round_end(round_num + 1, round_action_count, turn_counter.take())
         
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100

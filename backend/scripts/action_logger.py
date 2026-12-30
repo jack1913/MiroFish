@@ -77,13 +77,14 @@ class PlatformActionLogger:
         with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write(json.dumps(entry, ensure_ascii=False) + '\n')
     
-    def log_round_end(self, round_num: int, actions_count: int):
-        """记录轮次结束"""
+    def log_round_end(self, round_num: int, actions_count: int, turns: Optional[Dict[str, Any]] = None):
+        """记录轮次结束（turns: 本轮的模型调用统计，见 TurnCounter）"""
         entry = {
             "round": round_num,
             "timestamp": datetime.now().isoformat(),
             "event_type": "round_end",
             "actions_count": actions_count,
+            **(turns or {}),
         }
         
         with open(self.log_path, 'a', encoding='utf-8') as f:
