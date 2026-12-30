@@ -4,7 +4,7 @@ Use this when the user brings a finished run or report from MiroFish.
 
 ## What you need
 
-Best is the file from **Download everything** on the report page, `mirofish-sim_….md`. It has seven parts, each starting with `# PART:`: the simulation prompt, numbers counted by the program, the report, posts and comments, answers after the discussion, the people, and the input document.
+Best is the file from **Download everything** on the report page, `mirofish-sim_….md`. It has eight parts, each starting with `# PART:`: the simulation prompt, numbers counted by the program, the same question before and after, the report, posts and comments, answers after the discussion, the people, and the input document.
 
 With only the report, ask once for that file. If the user does not have it, continue, and mark everything you cannot trace as "cannot be checked". Never guess what the posts said.
 
@@ -34,6 +34,7 @@ Look for these faults:
 - Percentages, scores, shares or forecasts. The simulation cannot know them.
 - An objection that many posts raise but the report leaves out. Read all posts to find it.
 - A question in the prompt that the report never answers.
+- Counts of answers read as market shares. With a handful of accounts, one person changing their mind is a reason to read, not a trend.
 
 ## Step 3: Tell the user
 

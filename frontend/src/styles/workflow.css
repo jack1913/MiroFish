@@ -144,6 +144,51 @@
   }
 }
 
+/* 表单字段 */
+.wf .field {
+  display: block;
+}
+
+.wf .field > span {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.wf .field :is(input, select, textarea) {
+  display: block;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 11px 14px;
+  border: 2px solid #8C8C8C;
+  border-radius: 0;
+  background: #FFF;
+  color: inherit;
+  font: inherit;
+}
+
+.wf .field textarea {
+  resize: vertical;
+}
+
+.wf section > details {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.wf section > details > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wf section > details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.wf section > details > .wf-muted {
+  margin-bottom: 14px;
+}
+
 /* 由 Markdown 生成的正文 */
 .wf-prose {
   max-width: 42em;
@@ -171,4 +216,14 @@
 .wf-prose hr {
   border: 0;
   border-top: 1px solid var(--line);
+}
+
+.wf-prose table {
+  border-collapse: collapse;
+}
+
+.wf-prose :is(th, td) {
+  padding: 6px 24px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
 }

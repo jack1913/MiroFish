@@ -145,16 +145,19 @@ Check each point and fix what fails:
 Deliver:
 1. The document as a file, `mirofish-<product>.md`, or as numbered parts for the larger versions. If you cannot create files, one Markdown code block.
 2. The simulation prompt in a code block in the chat, even when you deliver files.
-3. Three to five neutral questions to ask all accounts after the discussion, in a code block. One question each, without a hint of the expected answer, for example "What would you do in the week after the change?".
+3. In a code block, one neutral question to ask everyone before and after the discussion, with two to four possible answers, one per line. Name what people would do, such as "Stay and pay", "Ask for a discount", "Leave". MiroFish adds "I don't know" itself. Then two or three open questions for after the discussion, without a hint of the expected answer.
 4. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
-Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, and set the number of rounds from the table. More accounts and rounds take longer and cost more.
+Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, leave those people out, and set the number of rounds from the table. On the same page they can put one question to everyone before and after the discussion, and publish an event in a chosen round, such as a rival's offer. More accounts and rounds take longer and cost more.
 
 ## Comparing variants
 
-To compare two prices or messages, make two documents and two prompts that differ **only** in that one thing. Tell the user the limits before they pay for the runs:
-- MiroFish creates new characters from every upload, so the casts are similar, not identical. "Start over" keeps the characters but deletes the previous discussion.
-- Run each variant at least twice, better three times, each as a new upload. If two runs of the same variant differ as much as the variants do, the comparison shows nothing.
+**Messages** (the same product and price, other words): one document and one upload. On the page with the generated people, the user opens **Compare several messages** and writes other first posts. Every version meets the same people. Offer the new first posts ready to paste, plus one deliberately weak message: if it does just as well, the result means little.
+
+**Prices, products or audiences**: make two documents and two prompts that differ **only** in that one thing, because these facts are also written into the people's profiles. MiroFish creates new characters from every upload, so the casts are similar, not identical.
+
+Tell the user the limits before they pay for the runs:
+- Run each variant at least twice, better three times. For messages, a version with unchanged posts repeats the run with the same people; "Start over" deletes the previous discussion. If two runs of the same variant differ as much as the variants do, the comparison shows nothing.
 - Decide before the runs what would count as a difference, for example "the same objection in every run of A and in none of B". Compare which objections appear and who raises them, not how many.
 
 ## Reading the result

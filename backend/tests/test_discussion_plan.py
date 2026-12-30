@@ -201,11 +201,17 @@ def test_a_version_has_the_same_people_and_another_message(folder):
 
 @pytest.mark.parametrize("payload", [
     {"name": "B", "posts": ["Only one"]}, {"name": "B", "posts": ["", "Reply"]},
-    {"name": " ", "posts": ["New", "Reply"]}, {"name": "B", "posts": ["Old message", "Reply"]},
+    {"name": " ", "posts": ["New", "Reply"]},
 ])
-def test_a_version_needs_a_name_and_a_different_message(folder, payload):
+def test_a_version_needs_a_name_and_every_message(folder, payload):
     assert _variant(folder, **payload)[0] == 400
     assert len(list(folder.parent.iterdir())) == 1
+
+
+def test_the_same_message_can_be_repeated_to_see_the_influence_of_chance(folder):
+    status, body = _variant(folder, name="Original again", posts=["Old message", "Reply"])
+
+    assert status == 200 and body["data"]["variant_name"] == "Original again"
 
 
 def test_versions_are_compared_with_the_original_whichever_one_is_asked(folder):

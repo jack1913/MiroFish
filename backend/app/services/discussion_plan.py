@@ -208,7 +208,10 @@ def poll_results(simulation_id: str) -> Optional[Dict[str, Any]]:
 # ----- 版本 -----
 
 def create_variant(simulation_id: str, name: str, posts: List[str]) -> SimulationState:
-    """复制准备好的人物和设置，只替换开场帖子的内容；不复制任何讨论结果"""
+    """复制准备好的人物和设置，只替换开场帖子的内容；不复制任何讨论结果
+
+    内容不变的副本用来重复同一次讨论，看出偶然因素的影响。
+    """
     source, config = _load(simulation_id)
     initial_posts = config["event_config"]["initial_posts"]
     if not isinstance(name, str) or not name.strip():
@@ -220,8 +223,6 @@ def create_variant(simulation_id: str, name: str, posts: List[str]) -> Simulatio
     ):
         raise ValueError(t("api.variantPosts"))
     posts = [post.strip() for post in posts]
-    if posts == [post["content"].strip() for post in initial_posts]:
-        raise ValueError(t("api.variantSame"))
 
     manager = SimulationManager()
     state = manager.create_simulation(

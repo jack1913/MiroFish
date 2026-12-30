@@ -41,8 +41,8 @@
             <details>
               <summary>
                 <span class="mark" :class="person.stance" :title="person.stance && stanceLabel(person.stance)"></span>
-                <span class="name">{{ person.name }}</span>
-                <span class="wf-muted role">{{ person.profession }}</span>
+                <span class="name" :class="{ excluded: person.excluded }">{{ person.name }}</span>
+                <span class="wf-muted role">{{ person.excluded ? $t('plan.excluded') : person.profession }}</span>
               </summary>
               <div class="profile">
                 <p>{{ person.bio }}</p>
@@ -50,6 +50,9 @@
                   {{ $t('step2.interests', { topics: person.interested_topics.join(', ') }) }}
                 </p>
                 <p class="wf-muted persona">{{ person.persona }}</p>
+                <button v-if="ready" type="button" class="wf-link" @click="toggleExcluded(person.id)">
+                  {{ person.excluded ? $t('plan.include') : $t('plan.exclude') }}
+                </button>
               </div>
             </details>
           </li>
@@ -85,6 +88,15 @@
           </label>
         </fieldset>
 
+        <DiscussionOptions v-model="plan" :people="participants" :rounds="rounds" />
+        <MessageVersions
+          v-if="openingPosts.length > 0"
+          :simulationId="simulationId"
+          :posts="openingPosts.map(post => ({ content: post.content, author: profiles[post.poster_agent_id]?.name }))"
+          :beforeCreate="saveBeforeCopy"
+        />
+
+        <p v-if="planError" class="wf-problem" role="alert">{{ planError }}</p>
         <p v-if="alreadyRun" class="wf-problem">
           <strong>{{ $t('step2.alreadyRunTitle') }}</strong>
           {{ $t('step2.alreadyRunText') }}
@@ -92,7 +104,7 @@
       </template>
 
       <div class="wf-actions">
-        <button v-if="ready" type="button" class="wf-button" @click="startSimulation">
+        <button v-if="ready" type="button" class="wf-button" :disabled="starting" @click="startSimulation">
           {{ alreadyRun ? $t('step2.startAgain') : $t('step2.start') }}
         </button>
         <button v-else-if="error" type="button" class="wf-button" @click="prepare">{{ $t('step2.retry') }}</button>
@@ -111,8 +123,11 @@ import {
   prepareSimulation,
   getPrepareStatus,
   getSimulationProfilesRealtime,
-  getSimulationConfigRealtime
+  getSimulationConfigRealtime,
+  savePlan
 } from '../api/simulation'
+import DiscussionOptions from './DiscussionOptions.vue'
+import MessageVersions from './MessageVersions.vue'
 import TechnicalLog from './TechnicalLog.vue'
 
 const { t } = useI18n()
@@ -139,6 +154,10 @@ const error = ref('')
 const stanceFilter = ref(null)
 const showAll = ref(false)
 const rounds = ref(40)
+const excluded = ref([])
+const plan = ref({ question: '', options: '', events: [] })
+const planError = ref('')
+const starting = ref(false)
 
 let taskId = null
 let pollTimer = null
@@ -155,9 +174,14 @@ const people = computed(() => {
   return profiles.value.map((profile, index) => ({
     ...profile,
     id: index,
-    stance: configs.get(index)?.stance
+    stance: configs.get(index)?.stance,
+    excluded: excluded.value.includes(index)
   })).filter(person => !stanceFilter.value || person.stance === stanceFilter.value)
 })
+
+const participants = computed(() => profiles.value
+  .map((profile, id) => ({ id, name: profile.name }))
+  .filter(person => !excluded.value.includes(person.id)))
 
 const visiblePeople = computed(() => showAll.value ? people.value : people.value.slice(0, FIRST_VISIBLE))
 
@@ -213,6 +237,7 @@ const loadConfig = async () => {
     fail(data.error)
   } else if (data.config_generated && data.config) {
     await loadProfiles()
+    readPlan(data.config)
     simulationConfig.value = data.config
     addLog(t('log.envSetupComplete'))
   } else if (data.is_generating) {
@@ -270,7 +295,52 @@ const prepare = async () => {
   }
 }
 
-const startSimulation = () => emit('next-step', { maxRounds: rounds.value })
+const readPlan = (config) => {
+  excluded.value = config.agent_configs.filter(agent => agent.excluded).map(agent => agent.agent_id)
+  plan.value = {
+    question: config.poll?.question || '',
+    options: (config.poll?.options || []).join('\n'),
+    events: (config.event_config.scheduled_events || []).map(event => ({ ...event }))
+  }
+}
+
+const toggleExcluded = (id) => {
+  excluded.value = excluded.value.includes(id)
+    ? excluded.value.filter(item => item !== id)
+    : [...excluded.value, id]
+}
+
+const save = () => {
+  const { question, options, events } = plan.value
+  const lines = options.split('\n').map(line => line.trim()).filter(Boolean)
+  return savePlan(props.simulationId, {
+    excluded: excluded.value,
+    events,
+    poll: question.trim() || lines.length > 0 ? { question, options: lines } : null
+  })
+}
+
+// 已经结束的讨论保留它当时的设置，否则结果会与问题不符
+const saveBeforeCopy = async () => {
+  if (!props.alreadyRun) await save()
+}
+
+const startSimulation = async () => {
+  planError.value = ''
+  if (plan.value.events.some(event => event.round > rounds.value)) {
+    planError.value = t('plan.eventTooLate', { rounds: rounds.value })
+    return
+  }
+  starting.value = true
+  try {
+    await save()
+    emit('next-step', { maxRounds: rounds.value })
+  } catch (err) {
+    planError.value = err.message
+  } finally {
+    starting.value = false
+  }
+}
 
 onMounted(prepare)
 onUnmounted(stopPolling)
@@ -347,6 +417,15 @@ onUnmounted(stopPolling)
 .name {
   padding-right: 16px;
   font-weight: 600;
+}
+
+.excluded {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.profile .wf-link {
+  margin-top: 10px;
 }
 
 .people details:not([open]) .role {

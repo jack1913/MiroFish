@@ -33,6 +33,7 @@
           <router-link class="wf-button" :to="{ name: 'Interaction', params: { reportId } }">{{ $t('step4.talk') }}</router-link>
           <button type="button" class="wf-link" @click="download">{{ $t('step4.download') }}</button>
           <a v-if="simulationId" :href="exportUrl(simulationId)" download>{{ $t('step4.export') }}</a>
+          <router-link v-if="hasVersions" :to="{ name: 'Compare', params: { simulationId } }">{{ $t('plan.compare') }}</router-link>
           <router-link v-if="simulationId" :to="{ name: 'SimulationRun', params: { simulationId } }">
             {{ $t('step4.discussion') }}
           </router-link>
@@ -70,10 +71,10 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getAgentLog, getReport } from '../api/report'
-import { exportUrl } from '../api/simulation'
+import { compareVersions, exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import TechnicalLog from './TechnicalLog.vue'
 
@@ -100,6 +101,17 @@ let nextLine = 0
 let failedRequests = 0
 let timer = null
 let active = true
+
+const hasVersions = ref(false)
+watch(() => props.simulationId, async (simulationId) => {
+  if (!simulationId) return
+  try {
+    const { data } = await compareVersions(simulationId)
+    hasVersions.value = data.versions.length > 1
+  } catch (err) {
+    emit('add-log', err.message)
+  }
+}, { immediate: true })
 
 const writtenCount = computed(() => Object.keys(sections.value).length)
 

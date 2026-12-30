@@ -17,6 +17,7 @@ const LINE_TYPES = [
   ['heading', /^(#{1,6})\s+(.*)$/],
   ['rule', /^(?:-{3,}|\*{3,})$/],
   ['quote', /^>\s?(.*)$/],
+  ['table', /^\s*\|(.*)\|\s*$/],
   ['ul', /^\s*[-*]\s+(.*)$/],
   ['ol', /^\s*(\d+)[.)]\s+(.*)$/]
 ]
@@ -29,6 +30,15 @@ const classify = (line) => {
   return { type: line.trim() ? 'text' : 'blank' }
 }
 
+/** 第一行是表头，第二行是分隔线；单元格中的竖线写作 \\| */
+const renderTable = (lines) => {
+  const rows = lines
+    .filter((line, index) => index !== 1 || !/^[\s|:-]+$/.test(line))
+    .map(line => line.split(/(?<!\\)\|/).map(cell => inline(cell.trim().replace(/\\\|/g, '|'))))
+  const row = (cells, tag) => `<tr>${cells.map(cell => `<${tag}>${cell}</${tag}>`).join('')}</tr>`
+  return `<table><thead>${row(rows[0], 'th')}</thead><tbody>${rows.slice(1).map(cells => row(cells, 'td')).join('')}</tbody></table>`
+}
+
 /** headingOffset: "## x" 变为 <h{2 + offset}> */
 export const renderMarkdown = (content, headingOffset = 1) => {
   const html = []
@@ -39,6 +49,7 @@ export const renderMarkdown = (content, headingOffset = 1) => {
     const { type, lines, start } = block
     if (type === 'text') html.push(`<p>${lines.map(inline).join('<br>')}</p>`)
     if (type === 'quote') html.push(`<blockquote>${lines.map(inline).join('<br>')}</blockquote>`)
+    if (type === 'table') html.push(renderTable(lines))
     if (type === 'ul') html.push(`<ul>${lines.map(line => `<li>${inline(line)}</li>`).join('')}</ul>`)
     if (type === 'ol') html.push(`<ol start="${start}">${lines.map(line => `<li>${inline(line)}</li>`).join('')}</ol>`)
     block = null

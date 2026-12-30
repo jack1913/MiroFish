@@ -47,13 +47,15 @@
         </ul>
 
         <form @submit.prevent="send">
-          <textarea
-            v-model="question"
-            rows="3"
-            :aria-label="$t('step5.question')"
-            :placeholder="$t('step5.question')"
-            @keydown.enter.exact.prevent="send"
-          ></textarea>
+          <label class="field">
+            <textarea
+              v-model="question"
+              rows="3"
+              :aria-label="$t('step5.question')"
+              :placeholder="$t('step5.question')"
+              @keydown.enter.exact.prevent="send"
+            ></textarea>
+          </label>
           <button type="submit" class="wf-button" :disabled="!question.trim() || sendingTo !== null">{{ $t('step5.send') }}</button>
         </form>
       </section>
@@ -64,6 +66,10 @@
           <label class="field">
             <span>{{ $t('step5.surveyQuestion') }}</span>
             <textarea v-model="surveyQuestion" rows="3" :placeholder="$t('step5.surveyExample')"></textarea>
+          </label>
+          <label class="field">
+            <span>{{ $t('step5.surveyOptions') }}</span>
+            <textarea v-model="surveyOptions" rows="3" :placeholder="$t('plan.optionsExample')"></textarea>
           </label>
 
           <fieldset>
@@ -88,9 +94,20 @@
         <template v-if="answers.length > 0">
           <h2>{{ $t('step5.answers', { count: answers.length }) }}</h2>
           <p>{{ answeredQuestion }}</p>
-          <div v-for="answer in answers" :key="answer.id" class="message">
-            <strong>{{ answer.name }}</strong>
-            <div class="wf-prose" v-html="renderMarkdown(answer.text)"></div>
+          <template v-if="counts">
+            <table>
+              <tbody>
+                <tr v-for="row in counts" :key="row.option">
+                  <th scope="row">{{ row.option }}</th>
+                  <td>{{ row.count }}</td>
+                </tr>
+              </tbody>
+            </table>
+            <p class="wf-muted">{{ $t('step5.countCaution') }}</p>
+          </template>
+          <div v-for="answer in answers" :key="answer.agent_id" class="message">
+            <strong>{{ answer.name }}<template v-if="answer.choice">: {{ answer.choice }}</template></strong>
+            <div class="wf-prose" v-html="renderMarkdown(answer.text || $t('step5.noAnswer'))"></div>
           </div>
         </template>
       </section>
@@ -110,10 +127,11 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { chatWithReport } from '../api/report'
 import {
+  askPeople,
   closeSimulationEnv,
   getEnvStatus,
-  getSimulationProfilesRealtime,
-  interviewAgents
+  getSimulationConfig,
+  getSimulationProfilesRealtime
 } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import TechnicalLog from './TechnicalLog.vue'
@@ -142,7 +160,9 @@ const sendingTo = ref(null)
 const messageList = ref(null)
 
 const surveyQuestion = ref('')
+const surveyOptions = ref('')
 const answeredQuestion = ref('')
+const counts = ref(null)
 const recipients = ref([])
 const answers = ref([])
 const surveying = ref(false)
@@ -159,12 +179,6 @@ const append = async (target, message) => {
   conversations.value[target] = [...(conversations.value[target] || []), message]
   await nextTick()
   messageList.value?.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-}
-
-/** 每个人在两个平台上都会回答；与之前一样优先使用 reddit 的回答 */
-const readAnswer = (data, id) => {
-  const results = data.result?.results || {}
-  return (results[`reddit_${id}`] || results[`twitter_${id}`])?.response
 }
 
 const askAuthor = async (text, history) => {
@@ -189,11 +203,8 @@ const askPerson = async (id, text, history) => {
       ? `以下是我们之前的对话：\n${lines}\n\n现在我的新问题是：${text}`
       : `Here is our conversation so far:\n${lines}\n\nMy new question is: ${text}`
   }
-  const { data } = await interviewAgents({
-    simulation_id: props.simulationId,
-    interviews: [{ agent_id: id, prompt }]
-  })
-  return readAnswer(data, id)
+  const { data } = await askPeople(props.simulationId, { question: prompt, agent_ids: [id] })
+  return data.answers[0].text
 }
 
 const send = async () => {
@@ -221,18 +232,19 @@ const runSurvey = async () => {
   surveying.value = true
   surveyError.value = ''
   const text = surveyQuestion.value.trim()
-  const ids = [...recipients.value]
   try {
-    const { data } = await interviewAgents({
-      simulation_id: props.simulationId,
-      interviews: ids.map(id => ({ agent_id: id, prompt: text }))
+    const { data } = await askPeople(props.simulationId, {
+      question: text,
+      options: surveyOptions.value.split('\n').map(line => line.trim()).filter(Boolean),
+      agent_ids: [...recipients.value]
     })
     answeredQuestion.value = text
-    answers.value = ids.map(id => ({
-      id,
-      name: people.value.find(person => person.id === id).name,
-      text: readAnswer(data, id) || t('step5.noAnswer')
-    }))
+    answers.value = data.answers
+    counts.value = data.counts && [
+      ...data.counts.options,
+      { option: t('report.pollUnsure'), count: data.counts.unsure },
+      { option: t('report.pollUnclear'), count: data.counts.unclear }
+    ]
   } catch (err) {
     surveyError.value = t('step5.sendFailed', { error: err.message })
     emit('add-log', t('log.surveySendFailed', { error: err.message }))
@@ -257,12 +269,15 @@ const finish = async () => {
 
 const loadPeople = async (simulationId) => {
   try {
-    const [profiles, environment] = await Promise.all([
+    const [profiles, environment, config] = await Promise.all([
       getSimulationProfilesRealtime(simulationId),
-      getEnvStatus({ simulation_id: simulationId })
+      getEnvStatus({ simulation_id: simulationId }),
+      getSimulationConfig(simulationId)
     ])
+    const excluded = new Set(config.data.agent_configs.filter(agent => agent.excluded).map(agent => agent.agent_id))
     people.value = (profiles.data.profiles || [])
       .map((profile, id) => ({ id, name: profile.name, bio: profile.bio }))
+      .filter(person => !excluded.has(person.id))
       .sort((a, b) => a.name.localeCompare(b.name, locale.value))
     peopleAvailable.value = environment.data.env_alive
   } catch (err) {
@@ -305,32 +320,16 @@ watch(() => props.simulationId, (simulationId) => {
   cursor: default;
 }
 
-.field > span {
-  display: block;
-  margin-bottom: 6px;
-  font-weight: 600;
+table {
+  margin: 12px 0;
+  border-collapse: collapse;
 }
 
-select,
-textarea {
-  display: block;
-  width: 100%;
-  margin-bottom: 12px;
-  padding: 11px 14px;
-  border: 2px solid #8C8C8C;
-  border-radius: 0;
-  background: #FFF;
-  color: inherit;
-  font: inherit;
-}
-
-textarea {
-  resize: vertical;
-}
-
-:is(select, textarea):focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+th,
+td {
+  padding: 6px 24px 6px 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
 }
 
 .messages {

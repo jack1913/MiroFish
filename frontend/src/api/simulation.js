@@ -171,11 +171,31 @@ export const getEnvStatus = (data) => {
 }
 
 /**
- * 批量采访 Agent
- * @param {Object} data - { simulation_id, interviews: [{ agent_id, prompt }] }
+ * 讨论后提问；有选项时服务器统计答案
+ * @param {Object} data - { question, options, agent_ids }
  */
-export const interviewAgents = (data) => {
-  return service.post('/api/simulation/interview/batch', data)
+export const askPeople = (simulationId, data) => {
+  return service.post(`/api/simulation/${simulationId}/ask`, data)
+}
+
+/**
+ * 保存讨论计划
+ * @param {Object} data - { excluded, events, poll }
+ */
+export const savePlan = (simulationId, data) => {
+  return service.post(`/api/simulation/${simulationId}/plan`, data)
+}
+
+/**
+ * 用相同的人物创建开场帖子不同的版本
+ * @param {Object} data - { name, posts }
+ */
+export const createVariant = (simulationId, data) => {
+  return service.post(`/api/simulation/${simulationId}/variant`, data)
+}
+
+export const compareVersions = (simulationId) => {
+  return service.get(`/api/simulation/${simulationId}/compare`)
 }
 
 /**
