@@ -15,6 +15,7 @@ from enum import Enum
 from ..config import Config
 from ..utils.graph_store import get_graph_store
 from ..utils.logger import get_logger
+from .zep_graph_memory_updater import GRAPH_SENT_FILE
 from .zep_entity_reader import ZepEntityReader, FilteredEntities
 from .evidence import assign_excerpts
 from .oasis_profile_generator import OasisProfileGenerator, OasisAgentProfile
@@ -267,6 +268,10 @@ class SimulationManager:
         """
         run_graph_id = f"{state.graph_id}_{state.simulation_id}"
         get_graph_store().copy_graph(state.graph_id, run_graph_id)
+        # 新的副本中没有任何发言
+        sent = os.path.join(self._get_simulation_dir(state.simulation_id), GRAPH_SENT_FILE)
+        if os.path.exists(sent):
+            os.remove(sent)
         state.run_graph_id = run_graph_id
         self._save_simulation_state(state)
         return run_graph_id

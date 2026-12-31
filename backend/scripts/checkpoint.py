@@ -11,6 +11,12 @@ import shutil
 import sqlite3
 from typing import Any, Dict, Optional
 
+from oasis.social_platform import recsys
+
+# What OASIS's Twitter recommendations remember between rounds. Reddit reads the database.
+RECSYS_TABLES = ("t_items", "u_items", "user_previous_post_all", "user_previous_post")
+RECSYS_LISTS = ("date_score", "user_profiles")
+
 
 def _path(folder: str, platform: str) -> str:
     return os.path.join(folder, f"checkpoint_{platform}.json")
@@ -30,6 +36,12 @@ def save(folder: str, platform: str, env, log_path: Optional[str], **progress) -
             "time_step": env.platform.sandbox_clock.time_step,
             # Whatever was logged after this belongs to a round that was not finished.
             "log_size": os.path.getsize(log_path) if log_path else 0,
+            "recommendations": {
+                # As pairs, because JSON would turn the numbers of posts and users into text.
+                **{name: list(getattr(recsys, name).items()) for name in RECSYS_TABLES},
+                "date_score": [float(score) for score in recsys.date_score],
+                "user_profiles": recsys.user_profiles,
+            } if platform == "twitter" else None,
             "memories": {
                 agent_id: agent.memory._chat_history_block.storage.memory_list
                 for agent_id, agent in env.agent_graph.get_agents()
@@ -54,5 +66,10 @@ def load(folder: str, platform: str, db_path: str) -> Optional[Dict[str, Any]]:
 def restore(env, saved: Dict[str, Any]) -> None:
     """Give the accounts back what they remember. Call it after env.reset()."""
     env.platform.sandbox_clock.time_step = saved["time_step"]
+    if saved.get("recommendations"):
+        for name in RECSYS_TABLES:
+            setattr(recsys, name, dict(saved["recommendations"][name]))
+        for name in RECSYS_LISTS:
+            setattr(recsys, name, list(saved["recommendations"][name]))
     for agent_id, agent in env.agent_graph.get_agents():
         agent.memory._chat_history_block.storage.memory_list[:] = saved["memories"][str(agent_id)]

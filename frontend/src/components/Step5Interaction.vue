@@ -325,7 +325,11 @@ const invite = async () => {
   inviteError.value = ''
   try {
     await startSimulation({
-      simulation_id: props.simulationId, platform: 'parallel', resume: true, enable_graph_memory_update: true
+      simulation_id: props.simulationId,
+      platform: 'parallel',
+      resume: true,
+      only_questions: true,
+      enable_graph_memory_update: true
     })
     while (active) {
       await new Promise(resolve => setTimeout(resolve, 2000))
@@ -367,7 +371,7 @@ const loadPeople = async (simulationId) => {
       getSimulationConfig(simulationId),
       getRunStatus(simulationId)
     ])
-    // 只有讨论正常结束时，恢复才不会继续产生费用较高的轮次
+    // 中断的讨论应先在讨论页面继续
     canInvite.value = run.data.can_resume && run.data.runner_status === 'completed'
     const configs = new Map(config.data.agent_configs.map(agent => [agent.agent_id, agent]))
     const excluded = new Set(config.data.agent_configs.filter(agent => agent.excluded).map(agent => agent.agent_id))

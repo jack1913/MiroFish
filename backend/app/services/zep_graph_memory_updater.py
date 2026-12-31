@@ -3,6 +3,7 @@
 将模拟中的Agent活动动态更新到知识图谱中
 """
 
+import json
 import os
 import time
 import threading
@@ -26,6 +27,9 @@ from ..utils.locale import (
 from ..utils.token_usage import count_tokens
 
 logger = get_logger('mirofish.zep_graph_memory_updater')
+
+# 每行是一条已写入图谱的活动；中断的讨论继续时只补上缺少的
+GRAPH_SENT_FILE = "graph_sent.jsonl"
 
 
 @dataclass
@@ -215,6 +219,7 @@ class ZepGraphMemoryUpdater:
         self._failed_count = 0      # 发送失败的批次数
         self._skipped_count = 0     # 被过滤跳过的活动数（DO_NOTHING）
         self._failed_batches: List[Dict[str, Any]] = []
+        self._sent: Optional[set] = None  # 上一次运行已写入的活动，需要时读取
         
         logger.info(f"ZepGraphMemoryUpdater 初始化完成: graph_id={graph_id}, batch_size={self.BATCH_SIZE}")
     
@@ -438,6 +443,7 @@ class ZepGraphMemoryUpdater:
                             payload_activities[-1].timestamp
                         ),
                     )
+                self._remember_sent(payload_activities)
                 self._total_sent += 1
                 self._total_items_sent += len(payload_activities)
                 display_name = self._get_platform_display_name(platform)
@@ -459,6 +465,29 @@ class ZepGraphMemoryUpdater:
                 # payload is accounted for before moving on.
                 processed_count += len(payload_activities)
         return processed_count
+
+    def _sent_path(self) -> str:
+        return os.path.join(Config.OASIS_SIMULATION_DATA_DIR, self.simulation_id, GRAPH_SENT_FILE)
+
+    @staticmethod
+    def _key(platform: str, timestamp: str, agent_id: int, action_type: str) -> tuple:
+        return platform, timestamp, agent_id, action_type
+
+    def _remember_sent(self, activities: List[AgentActivity]) -> None:
+        if not os.path.isdir(os.path.dirname(self._sent_path())):
+            return
+        with open(self._sent_path(), "a", encoding="utf-8") as f:
+            for a in activities:
+                f.write(json.dumps(self._key(a.platform, a.timestamp, a.agent_id, a.action_type)) + "\n")
+
+    def was_sent(self, entry: Dict[str, Any], platform: str) -> bool:
+        """entry: actions.jsonl 中的一条活动"""
+        if self._sent is None:
+            self._sent = set()
+            if os.path.exists(self._sent_path()):
+                with open(self._sent_path(), encoding="utf-8") as f:
+                    self._sent = {tuple(json.loads(line)) for line in f}
+        return self._key(platform, entry.get("timestamp"), entry.get("agent_id"), entry.get("action_type")) in self._sent
 
     @staticmethod
     def _parse_timestamp(value: str) -> datetime:

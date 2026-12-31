@@ -6,6 +6,7 @@
 import json
 import os
 import random
+import re
 from typing import Any, Dict, List, Optional
 
 from ..utils.llm_client import LLMClient
@@ -66,7 +67,7 @@ def _baseline(llm: LLMClient, requirement: str, document: str, count: int) -> Li
     answer = llm.chat(messages=[{"role": "user", "content": BASELINE_PROMPT.format(
         count=count, requirement=requirement, document=document[:MAX_DOCUMENT_CHARS],
     ) + f"\n\n{get_strict_language_instruction()}"}], temperature=0.3)
-    points = [line.lstrip("-*•0123456789.) ").strip() for line in answer.splitlines()]
+    points = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).strip() for line in answer.splitlines()]
     return [point for point in points if point][:count]
 
 
@@ -102,7 +103,9 @@ def check_known_result(
 
     matched = {source: {} for source in ("discussion", "baseline", "theme")}
     for position, (source, index, _) in enumerate(items):
-        matched[source][index] = matches.get(position, [])
+        # 没有归类的不等于"没有发生"，只计入 unsorted
+        if position in matches:
+            matched[source][index] = matches[position]
 
     def raised(source: str, outcome: int) -> List[int]:
         return sorted(index for index, found in matched[source].items() if outcome in found)

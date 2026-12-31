@@ -118,6 +118,28 @@ def test_real_events_are_looked_up_in_the_simulation_and_in_one_plain_answer(sim
     assert known_result.read_known_result(simulation.name) == result
 
 
+def test_numbers_inside_the_plain_answer_survive(simulation):
+    model = Model("1. 30% of salons leave for paper\n- 2-person salons ask for a yearly price", {"themes": []}, _match)
+    first, second = known_result.check_known_result(simulation.name, OUTCOMES, "", model)["outcomes"]
+
+    assert first["baseline"] == ["30% of salons leave for paper"]
+    assert second["baseline"] == ["2-person salons ask for a yearly price"]
+
+
+def test_a_theme_that_was_not_sorted_is_not_called_wrong(simulation):
+    def forgetful(prompt):
+        answer = _match(prompt)
+        for number, text in re.findall(r"^(\d+): (.*)$", prompt, re.M):
+            if text == "no sunday reminders":
+                del answer["statements"][number]
+        return answer
+
+    model = Model("- They ask", {"themes": [{"label": "no sunday reminders"}]}, forgetful, forgetful)
+    result = known_result.check_known_result(simulation.name, OUTCOMES, "", model)
+
+    assert result["not_happened"] == [] and result["unsorted"] == 1
+
+
 def test_the_judge_does_not_see_where_a_statement_comes_from(simulation):
     model = Model("- They ask", {"themes": []}, _match)
     known_result.check_known_result(simulation.name, OUTCOMES, "", model)

@@ -15,7 +15,7 @@ DEFAULT_START_HOUR = 10
 # 实测（claude-haiku-5-5，6 个人物，10 轮）
 TOKENS_PER_TURN = {"discussion": 8000, "graph": 26000}
 TOKENS_PER_POLL_ANSWER = 3000
-TOKENS_PER_REPORT = 270000
+TOKENS_PER_REPORT = 330000
 # 次数太少的讨论不能说明平均用量
 MIN_TURNS = 15
 

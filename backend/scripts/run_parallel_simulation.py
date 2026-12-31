@@ -1184,7 +1184,8 @@ async def run_twitter_simulation(
     action_logger: Optional[PlatformActionLogger] = None,
     main_logger: Optional[SimulationLogManager] = None,
     max_rounds: Optional[int] = None,
-    resume: bool = False
+    resume: bool = False,
+    no_rounds: bool = False
 ) -> PlatformSimulation:
     """运行Twitter模拟
     
@@ -1283,7 +1284,8 @@ async def run_twitter_simulation(
             round=round_num + 1, last_rowid=last_rowid, total_actions=total_actions,
         )
     
-    for round_num in range(saved["round"] if saved else 0, total_rounds):
+    first_round = saved["round"] if saved else 0
+    for round_num in range(first_round, first_round if no_rounds else total_rounds):
         # 检查是否收到退出信号
         if _shutdown_event and _shutdown_event.is_set():
             if main_logger:
@@ -1348,8 +1350,8 @@ async def run_twitter_simulation(
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
     
-    # 讨论结束后恢复（为了再次提问）时，保留已有的回答
-    if not (saved and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
+    # 只为再次提问而恢复时没有新的轮次，保留已有的回答
+    if not (no_rounds and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
         await ask_poll(result.env, config, simulation_dir, "twitter", "after")
     
     # 注意：不关闭环境，保留给Interview使用
@@ -1370,7 +1372,8 @@ async def run_reddit_simulation(
     action_logger: Optional[PlatformActionLogger] = None,
     main_logger: Optional[SimulationLogManager] = None,
     max_rounds: Optional[int] = None,
-    resume: bool = False
+    resume: bool = False,
+    no_rounds: bool = False
 ) -> PlatformSimulation:
     """运行Reddit模拟
     
@@ -1468,7 +1471,8 @@ async def run_reddit_simulation(
             round=round_num + 1, last_rowid=last_rowid, total_actions=total_actions,
         )
     
-    for round_num in range(saved["round"] if saved else 0, total_rounds):
+    first_round = saved["round"] if saved else 0
+    for round_num in range(first_round, first_round if no_rounds else total_rounds):
         # 检查是否收到退出信号
         if _shutdown_event and _shutdown_event.is_set():
             if main_logger:
@@ -1533,8 +1537,8 @@ async def run_reddit_simulation(
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
     
-    # 讨论结束后恢复（为了再次提问）时，保留已有的回答
-    if not (saved and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
+    # 只为再次提问而恢复时没有新的轮次，保留已有的回答
+    if not (no_rounds and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
         await ask_poll(result.env, config, simulation_dir, "reddit", "after")
     
     # 注意：不关闭环境，保留给Interview使用
@@ -1584,6 +1588,11 @@ async def main():
         '--resume',
         action='store_true',
         help='从最后一个完成的轮次继续'
+    )
+    parser.add_argument(
+        '--no-rounds',
+        action='store_true',
+        help='与 --resume 一起使用：只恢复账号以便提问，不再讨论'
     )
     parser.add_argument(
         '--usage-offset',
@@ -1650,14 +1659,14 @@ async def main():
     reddit_result: Optional[PlatformSimulation] = None
     
     if args.twitter_only:
-        twitter_result = await run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume)
+        twitter_result = await run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume, args.no_rounds)
     elif args.reddit_only:
-        reddit_result = await run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume)
+        reddit_result = await run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume, args.no_rounds)
     else:
         # 并行运行（每个平台使用独立的日志记录器）
         results = await asyncio.gather(
-            run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume),
-            run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume),
+            run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume, args.no_rounds),
+            run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume, args.no_rounds),
         )
         twitter_result, reddit_result = results
     

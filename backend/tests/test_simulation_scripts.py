@@ -51,12 +51,12 @@ def simulation(runner, monkeypatch, tmp_path):
         ]},
     }
 
-    def run(resume=False, **changes):
+    def run(resume=False, no_rounds=False, **changes):
         config.update(changes)
         logger = runner.PlatformActionLogger("reddit", str(tmp_path))
 
         async def simulate():
-            result = await runner.run_reddit_simulation(config, str(tmp_path), logger, resume=resume)
+            result = await runner.run_reddit_simulation(config, str(tmp_path), logger, resume=resume, no_rounds=no_rounds)
             await result.env.close()
 
         asyncio.run(simulate())
@@ -449,13 +449,65 @@ def test_a_platform_that_finished_no_round_starts_again(simulation, tmp_path):
     assert [entry["round"] for entry in entries if entry.get("event_type") == "round_start"] == [0, 1, 2]
 
 
-def test_answers_given_after_the_discussion_are_kept_when_people_are_invited_back(simulation, tmp_path):
-    poll = {"platform": "reddit", "prompts": [{"agent_id": 0, "prompt": "Would you pay?"}]}
-    simulation(poll=poll)
-    (tmp_path / "poll_after.json").write_text('{"0": "My own answer"}')
-    simulation(resume=True)
+POLL = {"platform": "reddit", "prompts": [{"agent_id": 0, "prompt": "Would you pay?"}]}
 
+
+def test_people_are_invited_back_without_new_rounds_or_answers(simulation, tmp_path):
+    simulation(poll=POLL)
+    (tmp_path / "poll_after.json").write_text('{"0": "My own answer"}')
+    entries = simulation(resume=True, no_rounds=True, time_config=LONGER)
+
+    assert max(entry["round"] for entry in entries if "round" in entry) == 2
     assert "My own answer" in (tmp_path / "poll_after.json").read_text()
+
+
+def test_everyone_is_asked_again_after_more_rounds(simulation, tmp_path):
+    simulation(poll=POLL)
+    (tmp_path / "poll_after.json").write_text('{"0": "Halfway"}')
+    simulation(resume=True, time_config=LONGER)
+
+    assert "Halfway" not in (tmp_path / "poll_after.json").read_text()
+
+
+def test_twitter_recommendations_keep_the_earlier_posts(runner, tmp_path):
+    from types import SimpleNamespace
+
+    import checkpoint
+    from oasis.social_platform import recsys
+
+    recsys.reset_globals()
+    recsys.t_items.update({1: "First", 2: "Second"})
+    recsys.u_items.update({0: 3})
+    recsys.date_score.extend([0.5, 0.4])
+    recsys.user_previous_post_all.update({0: ["First", "Second"]})
+    recsys.user_previous_post.update({0: "Second"})
+    recsys.user_profiles.append("Runs a salon")
+    env = SimpleNamespace(
+        platform=SimpleNamespace(db=sqlite3.connect(":memory:"), sandbox_clock=SimpleNamespace(time_step=4)),
+        agent_graph=SimpleNamespace(get_agents=lambda: []))
+    checkpoint.save(str(tmp_path), "twitter", env, None, round=2, last_rowid=0, total_actions=0)
+    before = [dict(recsys.t_items), dict(recsys.u_items), list(recsys.date_score),
+              dict(recsys.user_previous_post_all), dict(recsys.user_previous_post), list(recsys.user_profiles)]
+    recsys.reset_globals()
+    try:
+        checkpoint.restore(env, checkpoint.load(str(tmp_path), "twitter", str(tmp_path / "live.db")))
+
+        assert before == [recsys.t_items, recsys.u_items, recsys.date_score,
+                          recsys.user_previous_post_all, recsys.user_previous_post, recsys.user_profiles]
+    finally:
+        recsys.reset_globals()
+
+
+def test_a_report_does_not_use_up_the_limit_of_the_discussion(runner, tmp_path, monkeypatch):
+    import token_log
+
+    monkeypatch.setattr(token_log, "first_byte", 0)
+    (tmp_path / "token_usage.jsonl").write_text("".join(
+        json.dumps({"step": step, "model": "m", "input": 60, "output": 0}) + "\n"
+        for step in ("discussion", "report", "questions", "comparison")))
+
+    assert not token_log.limit_reached(100, str(tmp_path))
+    assert token_log.limit_reached(60, str(tmp_path))
 
 
 def test_people_who_know_each_other_follow_each_other_from_the_start(simulation, tmp_path):

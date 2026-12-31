@@ -20,11 +20,13 @@ from datetime import datetime
 from enum import Enum
 from queue import Queue
 
+import psutil
+
 from ..config import Config
 from ..utils.logger import get_logger
 from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale, t
 from ..utils.token_usage import usage_size
-from .zep_graph_memory_updater import ZepGraphMemoryManager
+from .zep_graph_memory_updater import GRAPH_SENT_FILE, ZepGraphMemoryManager
 from .simulation_ipc import SimulationIPCClient, CommandType, IPCResponse
 
 logger = get_logger('mirofish.simulation_runner')
@@ -247,6 +249,8 @@ class SimulationRunner:
     
     # 内存中的运行状态
     _run_states: Dict[str, SimulationRunState] = {}
+    # 从文件读取、不是由本进程启动的讨论
+    _from_earlier_server: set[str] = set()
     _processes: Dict[str, subprocess.Popen] = {}
     _action_queues: Dict[str, Queue] = {}
     _monitor_threads: Dict[str, threading.Thread] = {}
@@ -310,12 +314,16 @@ class SimulationRunner:
     def get_run_state(cls, simulation_id: str) -> Optional[SimulationRunState]:
         """获取运行状态"""
         if simulation_id in cls._run_states:
-            return cls._run_states[simulation_id]
+            state = cls._run_states[simulation_id]
+            if simulation_id in cls._from_earlier_server:
+                cls._fail_if_interrupted(state)
+            return state
         
         # 尝试从文件加载
         state = cls._load_run_state(simulation_id)
         if state:
             cls._run_states[simulation_id] = state
+            cls._from_earlier_server.add(simulation_id)
             cls._fail_if_interrupted(state)
         return state
     
@@ -326,17 +334,39 @@ class SimulationRunner:
             RunnerStatus.STARTING, RunnerStatus.RUNNING, RunnerStatus.PAUSED, RunnerStatus.STOPPING,
         }:
             return
-        if state.process_pid:
-            try:
-                os.kill(state.process_pid, 0)
-                return  # 讨论仍在进行，不能同时运行两个
-            except OSError:
-                pass
+        if cls._surviving_process(state):
+            return  # 讨论仍在进行，不能同时运行两个
         state.runner_status = RunnerStatus.FAILED
         state.twitter_running = state.reddit_running = False
         state.error = t("api.simulationInterrupted")
         cls._save_run_state(state)
         cls._sync_simulation_status(state.simulation_id, RunnerStatus.FAILED, state.error)
+    
+    @staticmethod
+    def _surviving_process(state: SimulationRunState) -> Optional[psutil.Process]:
+        """服务器停止后仍在运行的模拟进程；编号可能已被其他程序使用，因此核对命令行"""
+        try:
+            process = psutil.Process(state.process_pid) if state.process_pid else None
+            if process and process.status() != psutil.STATUS_ZOMBIE \
+                    and any(state.simulation_id in part for part in process.cmdline()):
+                return process
+        except psutil.Error:
+            pass
+        return None
+    
+    @classmethod
+    def _end_surviving_process(cls, state: SimulationRunState) -> None:
+        process = cls._surviving_process(state)
+        if process is None:
+            return
+        logger.info(f"终止上一个服务器留下的模拟进程: {state.simulation_id}, pid={process.pid}")
+        family = [process, *process.children(recursive=True)]
+        for member in family:
+            member.terminate()
+        _, alive = psutil.wait_procs(family, timeout=10)
+        for member in alive:
+            member.kill()
+        psutil.wait_procs(alive, timeout=5)
     
     @classmethod
     def _checkpoint(cls, simulation_id: str, platform: str) -> Optional[Dict[str, Any]]:
@@ -357,6 +387,20 @@ class SimulationRunner:
             and any(os.path.exists(os.path.join(folder, f"checkpoint_{name}.json"))
                     for name in ("twitter", "reddit"))
         )
+    
+    @classmethod
+    def _send_missing_activities(cls, simulation_id: str) -> None:
+        """中断时还在内存中、没有写入图谱的活动，在继续之前补上"""
+        updater = ZepGraphMemoryManager.get_updater(simulation_id)
+        for platform in ("twitter", "reddit"):
+            log_path = os.path.join(cls.RUN_STATE_DIR, simulation_id, platform, "actions.jsonl")
+            if not os.path.exists(log_path):
+                continue
+            with open(log_path, encoding="utf-8") as f:
+                for line in f:
+                    entry = json.loads(line)
+                    if "event_type" not in entry and not updater.was_sent(entry, platform):
+                        updater.add_activity_from_dict(entry, platform)
     
     @classmethod
     def _rewind(cls, simulation_id: str, previous: SimulationRunState) -> SimulationRunState:
@@ -462,7 +506,8 @@ class SimulationRunner:
         max_rounds: int = None,  # 最大模拟轮数（可选，用于截断过长的模拟）
         enable_graph_memory_update: bool = False,  # 是否将活动更新到图谱
         graph_id: str = None,  # 图谱ID（启用图谱更新时必需）
-        resume: bool = False  # 从最后一个完成的轮次继续，保留已有的发言和记忆
+        resume: bool = False,  # 从最后一个完成的轮次继续，保留已有的发言和记忆
+        only_questions: bool = False  # 与 resume 一起使用：只恢复账号以便提问，不再讨论
     ) -> SimulationRunState:
         """
         启动模拟
@@ -517,6 +562,8 @@ class SimulationRunner:
         if previous:
             max_rounds = previous.total_rounds
             state = cls._rewind(simulation_id, previous)
+            if only_questions:
+                state.token_limit_reached = previous.token_limit_reached
 
         # Atomically claim this simulation ID. The expensive updater/process
         # startup happens after releasing the lock, while the persisted
@@ -534,6 +581,7 @@ class SimulationRunner:
             ) or ZepGraphMemoryManager.get_updater(simulation_id) is not None:
                 raise ValueError(f"模拟已在运行或结束处理中: {simulation_id}")
             cls._save_run_state(state)
+            cls._from_earlier_server.discard(simulation_id)
         
         # 如果启用图谱记忆更新，创建更新器
         if enable_graph_memory_update:
@@ -543,6 +591,8 @@ class SimulationRunner:
             try:
                 ZepGraphMemoryManager.create_updater(simulation_id, graph_id)
                 cls._graph_memory_enabled[simulation_id] = True
+                if previous:
+                    cls._send_missing_activities(simulation_id)
                 logger.info(f"已启用图谱记忆更新: simulation_id={simulation_id}, graph_id={graph_id}")
             except Exception as e:
                 logger.error(f"创建图谱记忆更新器失败: {e}")
@@ -634,6 +684,8 @@ class SimulationRunner:
                 cmd.extend(["--usage-offset", str(state.usage_offset or 0)])
             if previous:
                 cmd.append("--resume")
+                if only_questions:
+                    cmd.append("--no-rounds")
             
             # 创建主日志文件，避免 stdout/stderr 管道缓冲区满导致进程阻塞
             main_log_path = os.path.join(sim_dir, "simulation.log")
@@ -942,7 +994,9 @@ class SimulationRunner:
             return
 
         process = cls._processes.get(simulation_id)
-        if process is not None and process.poll() is None:
+        if process is None:
+            cls._end_surviving_process(state)
+        elif process.poll() is None:
             try:
                 cls._terminate_process(process, simulation_id)
             except ProcessLookupError:
@@ -1206,6 +1260,8 @@ class SimulationRunner:
                     process.wait(timeout=5)
                 except Exception:
                     process.kill()
+        elif process is None:
+            cls._end_surviving_process(state)
         return retrying_finalization
 
     @classmethod
@@ -1639,6 +1695,7 @@ class SimulationRunner:
             "env_status.json",        # 环境状态文件
             "poll_before.json",       # 讨论前后同一问题的回答
             "poll_after.json",
+            GRAPH_SENT_FILE,          # 已写入图谱的活动
             *(os.path.basename(path) for path in glob.glob(os.path.join(sim_dir, "checkpoint_*"))),
         ]
         

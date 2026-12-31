@@ -1446,7 +1446,8 @@ def start_simulation():
             "enable_graph_memory_update": false,   // 可选: 是否将Agent活动动态更新到知识图谱记忆
             "force": false,                        // 可选: 强制重新开始（会停止运行中的模拟并清理日志）
             "resume": false,                       // 可选: 从最后一个完成的轮次继续，保留发言和记忆
-            "ignore_limit": false                  // 可选: 继续时取消 token 上限
+            "ignore_limit": false,                 // 可选: 继续时取消 token 上限
+            "only_questions": false                // 可选: 只恢复账号以便提问，不再讨论
         }
 
     关于 force 参数：
@@ -1542,8 +1543,6 @@ def start_simulation():
         plan = manager.get_simulation_config(simulation_id) or {}
         # 用户可以选择不把发言写入图谱：这是讨论中最贵的部分
         write_to_graph = enable_graph_memory_update and plan.get("add_to_graph", True)
-        if resume and data.get('ignore_limit'):
-            discussion_plan.remove_token_limit(simulation_id)
         
         # 智能处理状态：如果准备工作已完成，允许重新启动
         if state.status != SimulationStatus.READY:
@@ -1725,6 +1724,10 @@ def start_simulation():
                     graph_id,
                 )
 
+            # 在所有检查之后：被拒绝的请求不能取消上限
+            if resume and data.get('ignore_limit'):
+                discussion_plan.remove_token_limit(simulation_id)
+
             # 启动模拟。启用图谱写入时仍持有 graph_guard，直到 updater
             # claim 与进程资源全部发布完成。
             run_state = SimulationRunner.start_simulation(
@@ -1733,7 +1736,8 @@ def start_simulation():
                 max_rounds=max_rounds,
                 enable_graph_memory_update=write_to_graph,
                 graph_id=graph_id,
-                resume=resume
+                resume=resume,
+                only_questions=bool(resume and data.get('only_questions'))
             )
         
         response_data = run_state.to_dict()

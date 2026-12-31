@@ -17,7 +17,10 @@ def limit_reached(limit, folder: str) -> bool:
     with open(path, encoding="utf-8") as f:
         f.seek(first_byte)
         calls = [json.loads(line) for line in f]
-    return sum((call["input"] or 0) + (call["output"] or 0) for call in calls) >= limit
+    return sum(
+        (call["input"] or 0) + (call["output"] or 0)
+        for call in calls if call["step"] in ("discussion", "graph")
+    ) >= limit
 
 
 def log_tokens(model, folder: str):
