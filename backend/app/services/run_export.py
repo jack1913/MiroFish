@@ -6,6 +6,7 @@ from typing import Any, Dict, List
 
 from ..models.project import ProjectManager
 from .discussion_plan import poll_results
+from .message_comparison import read_message_test
 from .report_agent import ReportManager
 from .report_evidence import ReportEvidence
 from .simulation_manager import SimulationManager
@@ -63,6 +64,16 @@ def _interviews(simulation_id: str, names: Dict[int, str], before: Dict[tuple, s
     ]
 
 
+def _message_test(simulation_id: str) -> str:
+    result = read_message_test(simulation_id)
+    if result is None:
+        return ""
+    return "\n\n".join(
+        f"### Version {number}\n\n{version['text']}\n\n{json.dumps(version['counts'])}\n\n" + "\n\n".join(
+            f"**{a['name']}** ({a['decision']}): {a['reason']} {a['missing']}".rstrip() for a in version["answers"])
+        for number, version in enumerate(result["versions"], 1))
+
+
 def export_run(simulation_id: str) -> str:
     manager = SimulationManager()
     simulation = manager.get_simulation(simulation_id)
@@ -80,6 +91,7 @@ def export_run(simulation_id: str) -> str:
         "Posts and comments": evidence.read(limit=len(evidence.statements) or 1),
         "Answers after the discussion": "\n\n".join(_interviews(
             simulation_id, evidence.names, _answers_before(manager, simulation_id))),
+        "Quick test of messages or prices, without a discussion": _message_test(simulation_id),
         "People": "\n\n".join(_cast(manager, simulation_id)),
         "Input document": evidence.document,
     }

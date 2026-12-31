@@ -5,8 +5,12 @@
         <strong>{{ $t('step4.failed') }}</strong>
         {{ error }}
       </div>
+      <p v-if="error && simulationId" class="wf-muted">{{ $t('step4.finishText') }}</p>
       <div v-if="error" class="wf-actions">
-        <router-link v-if="simulationId" class="wf-button" :to="{ name: 'SimulationRun', params: { simulationId } }">
+        <button v-if="simulationId" type="button" class="wf-button" :disabled="resuming" @click="finishReport">
+          {{ $t('step4.finish') }}
+        </button>
+        <router-link v-if="simulationId" :to="{ name: 'SimulationRun', params: { simulationId } }">
           {{ $t('step4.discussion') }}
         </router-link>
         <router-link v-else to="/">{{ $t('step4.home') }}</router-link>
@@ -76,7 +80,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getAgentLog, getReport, getReportSources } from '../api/report'
+import { generateReport, getAgentLog, getReport, getReportSources } from '../api/report'
 import { compareVersions, exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import KnownResult from './KnownResult.vue'
@@ -133,6 +137,8 @@ const applyLog = (log) => {
   if (action === 'planning_complete' && details.outline) outline.value = details.outline
   if (action === 'section_complete' && details.content) sections.value[index] = details.content
   if (action === 'report_complete') complete.value = true
+  // 继续之后，之前的错误不再有效
+  if (action === 'report_resumed') error.value = ''
   if (action === 'error') error.value = details.error || t('common.unknownError')
   if (action === 'tool_call') {
     const question = details.parameters?.interview_topic || details.parameters?.query
@@ -160,6 +166,21 @@ const poll = async () => {
     if (failedRequests >= MAX_FAILED_REQUESTS) error.value = err.message
   }
   if (active && !complete.value && !error.value) timer = setTimeout(poll, POLL_INTERVAL_MS)
+}
+
+const resuming = ref(false)
+const finishReport = async () => {
+  resuming.value = true
+  try {
+    await generateReport({ simulation_id: props.simulationId, resume_report_id: props.reportId })
+    error.value = ''
+    failedRequests = 0
+    timer = setTimeout(poll, POLL_INTERVAL_MS)
+  } catch (err) {
+    error.value = err.message
+  } finally {
+    resuming.value = false
+  }
 }
 
 const scrollTo = (index) => document.getElementById(`section-${index}`).scrollIntoView({ behavior: 'smooth' })

@@ -4,6 +4,7 @@ Step2: 实体读取与过滤、OASIS模拟准备与运行（全程自动化）
 """
 
 import os
+import threading
 from contextlib import nullcontext
 from flask import Response, request, jsonify, send_file
 
@@ -11,7 +12,9 @@ from . import simulation_bp
 from .graph import project_lock
 from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
-from ..services import cast_check, discussion_plan, known_result, objection_themes, run_estimate
+from ..services import (
+    cast_check, discussion_plan, known_result, message_comparison, objection_themes, run_estimate,
+)
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
 from ..services.run_export import export_run
@@ -27,6 +30,7 @@ from ..utils.locale import t, get_locale, set_locale, get_strict_language_instru
 from ..utils.token_usage import count_tokens, read_usage
 from ..utils.zep_lifecycle import get_graph_readers, graph_lifecycle_lock
 from ..models.project import ProjectManager
+from ..models.task import TaskManager
 
 logger = get_logger('mirofish.api.simulation')
 
@@ -1870,6 +1874,96 @@ def _plan_response(simulation_id: str, action):
         return jsonify({"success": False, "error": str(error)}), 500
 
 
+# 代理和浏览器会中断长时间没有响应的请求（Cloudflare 为 125 秒），回答却已经付费
+ANSWER_DIRECTLY_SECONDS = 20
+
+
+def _running_task(simulation_id: str, kind: str):
+    for task in TaskManager().list_tasks(kind):
+        if task["metadata"].get("simulation_id") == simulation_id and task["status"] in ("pending", "processing"):
+            return task["task_id"]
+    return None
+
+
+def _paid_work(simulation_id: str, kind: str, action, reuse: bool = True):
+    """
+    在后台执行 action。很快完成时直接返回结果，否则返回 202 和 task_id，
+    结果通过 /api/graph/task/<task_id> 查询
+    
+    reuse: 同样的工作正在进行时等待它，而不是再付费一次
+    """
+    tasks = TaskManager()
+    finished = threading.Event()
+    outcome = {}
+    with _paid_work_lock:
+        running = _running_task(simulation_id, kind) if reuse else None
+        if running:
+            return jsonify({"success": True, "data": {"task_id": running}}), 202
+        task_id = tasks.create_task(kind, metadata={"simulation_id": simulation_id})
+    locale = get_locale()
+
+    def work():
+        set_locale(locale)
+        try:
+            outcome["result"] = action()
+            tasks.complete_task(task_id, outcome["result"])
+        except Exception as error:
+            outcome["error"] = error
+            if not isinstance(error, (LookupError, ValueError)):
+                logger.exception("后台工作失败")
+            tasks.fail_task(task_id, str(error))
+        finally:
+            finished.set()
+
+    threading.Thread(target=work, daemon=True).start()
+    if not finished.wait(ANSWER_DIRECTLY_SECONDS):
+        return jsonify({"success": True, "data": {"task_id": task_id}}), 202
+
+    def result():
+        if "error" in outcome:
+            raise outcome["error"]
+        return outcome["result"]
+
+    return _plan_response(simulation_id, result)
+
+
+_paid_work_lock = threading.Lock()
+
+
+@simulation_bp.route('/<simulation_id>/people/<int:agent_id>', methods=['POST'])
+def change_person(simulation_id: str, agent_id: int):
+    """讨论开始前修改人物: {"persona": "...", "stance": "opposing"}"""
+    data = request.get_json() or {}
+    return _plan_response(simulation_id, lambda: discussion_plan.change_person(
+        simulation_id, agent_id, data.get('persona'), data.get('stance')))
+
+
+@simulation_bp.route('/<simulation_id>/message-test', methods=['GET', 'POST'])
+def compare_messages(simulation_id: str):
+    """
+    不经过讨论比较几种说法或价格（调用语言模型）
+    
+    POST: {"versions": ["...", "..."], "agent_ids": [0, 1]}
+    """
+    if request.method == 'GET':
+        return _plan_response(simulation_id, lambda: {
+            "task_id": _running_task(simulation_id, "message_test"),
+            "result": message_comparison.read_message_test(simulation_id),
+        })
+    data = request.get_json() or {}
+    return _paid_work(simulation_id, "message_test", lambda: message_comparison.run_message_test(
+        simulation_id, data.get('versions'), data.get('agent_ids')))
+
+
+@simulation_bp.route('/<simulation_id>/survey', methods=['GET'])
+def get_last_survey(simulation_id: str):
+    """最近一次调查，以及仍在进行的调查"""
+    return _plan_response(simulation_id, lambda: {
+        "task_id": _running_task(simulation_id, "survey"),
+        "survey": discussion_plan.read_survey(simulation_id),
+    })
+
+
 @simulation_bp.route('/<simulation_id>/plan', methods=['POST'])
 def save_discussion_plan(simulation_id: str):
     """
@@ -1880,7 +1974,7 @@ def save_discussion_plan(simulation_id: str):
             "excluded": [3],                         // 不参加的账号
             "events": [{"round": 5, "poster_agent_id": 0, "content": "..."}],
             "poll": {"question": "...", "options": ["...", "..."]},  // 或 null
-            "add_to_graph": true,                    // 是否把发言写入图谱
+            "add_to_graph": false,                   // 是否把发言写入图谱，默认否
             "token_limit": 500000                    // 或 null
         }
     """
@@ -1898,7 +1992,7 @@ def save_discussion_plan(simulation_id: str):
         excluded=data.get('excluded') or [],
         events=data.get('events') or [],
         poll=data.get('poll'),
-        add_to_graph=data.get('add_to_graph', True),
+        add_to_graph=data.get('add_to_graph', False),
         token_limit=data.get('token_limit'),
         prepare_prompt=optimize_interview_prompt,
     ))
@@ -1925,7 +2019,7 @@ def compare_message_variants(simulation_id: str):
 @simulation_bp.route('/<simulation_id>/themes', methods=['POST'])
 def count_objection_themes(simulation_id: str):
     """把所有版本中的反对意见归类，并统计每类由几个人提出（调用语言模型）"""
-    return _plan_response(simulation_id, lambda: objection_themes.count_themes(simulation_id))
+    return _paid_work(simulation_id, "themes", lambda: objection_themes.count_themes(simulation_id))
 
 
 @simulation_bp.route('/<simulation_id>/known-result', methods=['GET', 'POST'])
@@ -1933,6 +2027,8 @@ def compare_with_known_result(simulation_id: str):
     """用已知结果检验模拟；POST: {"outcomes": ["现实中发生的事"]}（调用语言模型）"""
     if request.method == 'GET':
         return _plan_response(simulation_id, lambda: known_result.read_known_result(simulation_id))
+    
+    outcomes = (request.get_json() or {}).get('outcomes')
     
     def test():
         folder = os.path.join(SimulationManager.SIMULATION_DATA_DIR, simulation_id)
@@ -1942,11 +2038,11 @@ def compare_with_known_result(simulation_id: str):
         project = ProjectManager.get_project(SimulationManager().get_simulation(simulation_id).project_id)
         return known_result.check_known_result(
             simulation_id,
-            (request.get_json() or {}).get('outcomes'),
+            outcomes,
             (project.simulation_requirement if project else None) or "",
         )
     
-    return _plan_response(simulation_id, test)
+    return _paid_work(simulation_id, "known_result", test)
 
 
 def _excluded_ids(simulation_id: str) -> list[int]:
@@ -1999,18 +2095,24 @@ def get_token_usage(simulation_id: str):
 
 @simulation_bp.route('/<simulation_id>/ask', methods=['POST'])
 def ask_people(simulation_id: str):
-    """讨论后提问: {"question": "...", "options": [], "agent_ids": [0, 1]}，有选项时统计答案"""
+    """
+    讨论后提问: {"question": "...", "options": [], "agent_ids": [0, 1]}，有选项时统计答案
+    
+    "keep": true 保存为最近一次调查，见 GET /<simulation_id>/survey
+    """
     data = request.get_json() or {}
     if not SimulationRunner.check_env_alive(simulation_id):
         return jsonify({"success": False, "error": t('api.envNotRunning')}), 400
-    return _plan_response(simulation_id, lambda: discussion_plan.ask_people(
+    keep = bool(data.get('keep'))
+    return _paid_work(simulation_id, "survey" if keep else "question", lambda: discussion_plan.ask_people(
         simulation_id,
         question=data.get('question'),
         options=data.get('options') or [],
         agent_ids=data.get('agent_ids') or [],
         prepare_prompt=optimize_interview_prompt,
         group_answers=bool(data.get('group_answers')),
-    ))
+        keep=keep,
+    ), reuse=False)
 
 
 @simulation_bp.route('/<simulation_id>/export', methods=['GET'])

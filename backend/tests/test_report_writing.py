@@ -173,15 +173,14 @@ def test_facts_say_whether_they_come_from_the_document_or_the_discussion(monkeyp
     assert '"Anna' not in text  # a fact is a summary, not somebody's words
 
 
-def _interview(monkeypatch, results, selected, config=None):
+def _interview(monkeypatch, results, config=None):
     from app.services import simulation_runner
 
     asked = []
     monkeypatch.setattr(SimulationManager, "get_simulation", lambda *_: None)
     monkeypatch.setattr(SimulationManager, "get_simulation_config", lambda *_: config)
     service = _tools(monkeypatch)
-    service._llm_client = Model(
-        {"selected_indices": selected, "reasoning": "?"}, {"questions": ["Why?"]})
+    service._llm_client = Model({"questions": ["Why?"]})  # the model does not choose the people
     monkeypatch.setattr(service, "_load_agent_profiles", lambda _id: [
         {"name": "Anna Nowak", "username": "anna_123", "bio": ""},
         {"name": "Ewa Lis", "username": "ewa_456", "bio": ""}])
@@ -196,21 +195,21 @@ def _interview(monkeypatch, results, selected, config=None):
 
 def test_people_without_an_answer_are_not_counted_as_interviewed(monkeypatch):
     result, asked = _interview(
-        monkeypatch, {"reddit_0": {"response": "Too expensive."}, "reddit_1": {"response": None}}, [0, 1])
+        monkeypatch, {"reddit_0": {"response": "Too expensive."}, "reddit_1": {"response": None}})
 
-    assert asked == [0, 1]
+    assert sorted(asked) == [0, 1]
     assert [interview.agent_name for interview in result.interviews] == ["Anna Nowak"]
     assert (result.asked_count, result.interviewed_count) == (2, 1)
 
 
 def test_nobody_is_interviewed_twice(monkeypatch):
-    _, asked = _interview(monkeypatch, {"reddit_0": {"response": "No."}}, [0, 0, 7, 1])
+    _, asked = _interview(monkeypatch, {"reddit_0": {"response": "No."}})
 
-    assert asked == [0, 1]
+    assert sorted(asked) == [0, 1]
 
 
 def test_interview_answers_get_numbers_the_writer_can_cite(monkeypatch, tmp_path):
-    result, _ = _interview(monkeypatch, {"reddit_0": {"response": "Too expensive for me."}}, [0])
+    result, _ = _interview(monkeypatch, {"reddit_0": {"response": "Too expensive for me."}})
     agent, _ = _agent(monkeypatch, tmp_path)
     agent.zep_tools.interview_agents = lambda **_kwargs: result
 
@@ -260,7 +259,7 @@ def test_the_closing_section_admits_that_nobody_could_be_interviewed(monkeypatch
     content = agent._about_section().content
 
     assert t("report.aboutNoInterviews") in content
-    assert t("report.aboutInterviews", people=0) not in content
+    assert t("report.aboutInterviews", people=0, accounts=2) not in content
 
 
 def test_the_closing_section_explains_references(monkeypatch, tmp_path):
@@ -289,7 +288,8 @@ def test_the_report_shows_the_counted_answers_and_the_writer_knows_them(monkeypa
 
 
 def test_people_who_were_left_out_are_not_interviewed(monkeypatch):
-    _, asked = _interview(monkeypatch, {"reddit_1": {"response": "No."}}, [0, 1], {
-        "agent_configs": [{"agent_id": 0, "excluded": True}, {"agent_id": 1}]})
+    _, asked = _interview(monkeypatch, {"reddit_1": {"response": "No."}}, {
+        "agent_configs": [{"agent_id": 0, "entity_name": "Anna Nowak", "excluded": True},
+                          {"agent_id": 1, "entity_name": "Ewa Lis"}]})
 
     assert asked == [1]

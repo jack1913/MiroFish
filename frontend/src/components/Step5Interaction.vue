@@ -21,7 +21,7 @@
 
       <div class="modes" role="group" :aria-label="$t('step5.title')">
         <button type="button" :aria-pressed="mode === 'chat'" @click="mode = 'chat'">{{ $t('step5.chat') }}</button>
-        <button type="button" :aria-pressed="mode === 'survey'" :disabled="!peopleAvailable" @click="mode = 'survey'">
+        <button type="button" :aria-pressed="mode === 'survey'" :disabled="!peopleAvailable && !answers.length && !surveying" @click="mode = 'survey'">
           {{ $t('step5.survey') }}
         </button>
       </div>
@@ -96,7 +96,7 @@
             </div>
           </fieldset>
 
-          <button type="submit" class="wf-button" :disabled="surveying || !surveyQuestion.trim() || recipients.length === 0">
+          <button type="submit" class="wf-button" :disabled="surveying || !peopleAvailable || !surveyQuestion.trim() || recipients.length === 0">
             {{ surveying ? $t('step5.surveying') : $t('step5.sendSurvey') }}
           </button>
           <p class="wf-muted">{{ $t('step5.surveyNote') }}</p>
@@ -146,11 +146,13 @@ import {
   askPeople,
   closeSimulationEnv,
   getEnvStatus,
+  getLastSurvey,
   getRunStatus,
   getSimulationConfig,
   getSimulationProfilesRealtime,
   startSimulation
 } from '../api/simulation'
+import { waitForTask } from '../api/work'
 import { inGroup } from '../utils/groups'
 import { renderMarkdown } from '../utils/markdown'
 import GroupSelect from './GroupSelect.vue'
@@ -277,6 +279,36 @@ const send = async () => {
   }
 }
 
+const showSurvey = (data) => {
+  answeredQuestion.value = data.question
+  options.value = data.options
+  unsure.value = data.unsure
+  themes.value = data.themes
+  if (data.themes_error) surveyError.value = t('step5.groupingFailed', { error: data.themes_error })
+  answerGroup.value = ''
+  const byId = new Map(people.value.map(person => [person.id, person]))
+  answers.value = data.answers.map(answer => {
+    const { stance, type } = byId.get(answer.agent_id) || {}
+    return { ...answer, stance, type }
+  })
+}
+
+// 上一次调查；页面刷新时仍在进行的调查继续等待
+const restoreSurvey = async (simulationId) => {
+  try {
+    const { data } = await getLastSurvey(simulationId)
+    if (data.survey) showSurvey(data.survey)
+    if (!data.task_id) return
+    mode.value = 'survey'
+    surveying.value = true
+    showSurvey((await waitForTask(data.task_id)).data)
+  } catch (err) {
+    surveyError.value = t('step5.sendFailed', { error: err.message })
+  } finally {
+    surveying.value = false
+  }
+}
+
 const runSurvey = async () => {
   surveying.value = true
   surveyError.value = ''
@@ -287,19 +319,10 @@ const runSurvey = async () => {
       question: text,
       options: lines,
       agent_ids: [...recipients.value],
-      group_answers: groupAnswers.value && lines.length === 0
+      group_answers: groupAnswers.value && lines.length === 0,
+      keep: true
     })
-    answeredQuestion.value = text
-    options.value = lines
-    unsure.value = t('report.pollUnsure')
-    themes.value = data.themes
-    if (data.themes_error) surveyError.value = t('step5.groupingFailed', { error: data.themes_error })
-    answerGroup.value = ''
-    const byId = new Map(people.value.map(person => [person.id, person]))
-    answers.value = data.answers.map(answer => {
-      const { stance, type } = byId.get(answer.agent_id)
-      return { ...answer, stance, type }
-    })
+    showSurvey(data)
   } catch (err) {
     surveyError.value = t('step5.sendFailed', { error: err.message })
     emit('add-log', t('log.surveySendFailed', { error: err.message }))
@@ -388,8 +411,10 @@ const loadPeople = async (simulationId) => {
   }
 }
 
-watch(() => props.simulationId, (simulationId) => {
-  if (simulationId) loadPeople(simulationId)
+watch(() => props.simulationId, async (simulationId) => {
+  if (!simulationId) return
+  await loadPeople(simulationId)
+  await restoreSurvey(simulationId)
 }, { immediate: true })
 </script>
 

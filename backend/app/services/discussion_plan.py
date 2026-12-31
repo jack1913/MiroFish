@@ -5,6 +5,7 @@
 - 选择题：选项顺序因人而异，答案由程序统计，不由模型估计
 """
 
+import csv
 import json
 import os
 import random
@@ -24,6 +25,7 @@ LETTERS = "ABCDEFG"
 MAX_OPTIONS = len(LETTERS) - 1  # 最后一个字母留给"不知道"
 UNCLEAR = "unclear"  # 无法确定选了哪一项；None 表示选择了"不知道"
 MOMENTS = ("before", "after")
+MAX_PERSONA_CHARS = 5000
 
 
 # ----- 选择题 -----
@@ -125,7 +127,7 @@ def save_plan(
     events: List[Dict[str, Any]],
     poll: Optional[Dict[str, Any]],
     prepare_prompt=lambda prompt: prompt,
-    add_to_graph: bool = True,
+    add_to_graph: bool = False,
     token_limit: Optional[int] = None,
 ) -> None:
     """
@@ -172,6 +174,52 @@ def save_plan(
     config["event_config"]["scheduled_events"] = checked_events
     config["add_to_graph"] = bool(add_to_graph)
     config["token_limit"] = token_limit
+    write_json(_config_path(simulation_id), config)
+
+
+def change_person(simulation_id: str, agent_id: int, persona: Any, stance: Any) -> None:
+    """
+    讨论开始前修改人物的描述和态度；两个平台使用同一份描述
+
+    Raises:
+        LookupError: 模拟不存在或尚未准备好
+        ValueError: 修改无效，或人物已经参加过讨论
+    """
+    from .oasis_profile_generator import STANCES, user_char
+
+    state, config = _load(simulation_id)
+    if state.status != SimulationStatus.READY:
+        raise ValueError(t("api.personHasTalked"))
+    if len(find_versions(simulation_id)[1]) > 1:
+        raise ValueError(t("api.personHasVersions"))
+    agent = next((agent for agent in config["agent_configs"] if agent["agent_id"] == agent_id), None)
+    if agent is None or stance not in STANCES:
+        raise ValueError(t("api.askPeople"))
+    if not isinstance(persona, str) or not 0 < len(persona.strip()) <= MAX_PERSONA_CHARS:
+        raise ValueError(t("api.personText", max=MAX_PERSONA_CHARS))
+    persona = persona.strip()
+
+    folder = os.path.dirname(_config_path(simulation_id))
+    profiles = SimulationManager().get_profiles(simulation_id, platform="reddit")
+    profile = profiles[agent_id]
+    if stance != agent.get("stance") and persona == profile["persona"].strip():
+        # Agent 按描述行动，只改标签不会有任何作用
+        raise ValueError(t("api.personStanceOnly"))
+    profile["persona"] = persona
+    write_json(os.path.join(folder, "reddit_profiles.json"), profiles)
+
+    path = os.path.join(folder, "twitter_profiles.csv")
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        rows, columns = list(reader), reader.fieldnames
+    rows[agent_id]["user_char"] = user_char(rows[agent_id]["description"], persona)
+    with open(f"{path}.tmp", "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, columns)
+        writer.writeheader()
+        writer.writerows(rows)
+    os.replace(f"{path}.tmp", path)
+
+    agent["stance"] = stance
     write_json(_config_path(simulation_id), config)
 
 
@@ -331,6 +379,18 @@ def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
 
 # ----- 调查 -----
 
+def _survey_path(simulation_id: str) -> str:
+    return os.path.join(os.path.dirname(_config_path(simulation_id)), "survey.json")
+
+
+def read_survey(simulation_id: str) -> Optional[Dict[str, Any]]:
+    """最近一次调查的问题和回答"""
+    if not os.path.exists(_survey_path(simulation_id)):
+        return None
+    with open(_survey_path(simulation_id), encoding="utf-8") as f:
+        return json.load(f)
+
+
 def ask_people(
     simulation_id: str,
     question: Any,
@@ -338,10 +398,12 @@ def ask_people(
     agent_ids: List[int],
     prepare_prompt=lambda prompt: prompt,
     group_answers: bool = False,
+    keep: bool = False,
 ) -> Dict[str, Any]:
     """讨论结束后向账号提问；有选项时统计答案。每个人只在一个平台上回答一次
 
     group_answers: 没有选项时，由模型把回答归入主题，再由程序统计人数
+    keep: 保存为最近一次调查，刷新页面后仍可查看
     """
     from .simulation_runner import SimulationRunner
 
@@ -399,4 +461,10 @@ def ask_people(
             except Exception as error:  # 回答已经付费，不能因为归类失败而丢弃
                 logger.exception("归类回答失败")
                 themes_error = str(error)
-    return {"answers": answers, "counts": counts, "themes": themes, "themes_error": themes_error}
+    result = {
+        "question": question.strip(), "options": options, "unsure": t("report.pollUnsure"),
+        "answers": answers, "counts": counts, "themes": themes, "themes_error": themes_error,
+    }
+    if keep:
+        write_json(_survey_path(simulation_id), result)
+    return result

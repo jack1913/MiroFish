@@ -25,7 +25,7 @@ from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
 from ..utils.locale import get_strict_language_instruction, t
 from ..utils.zep_lifecycle import get_graph_readers
-from .discussion_plan import poll_results
+from .discussion_plan import poll_results, write_json
 from .report_evidence import ReportEvidence
 from .zep_tools import (
     ZepToolsService, 
@@ -543,7 +543,8 @@ TOOL_DESC_READ_POSTS = """\
 
 TOOL_DESC_INTERVIEW_AGENTS = """\
 【采访 - 讨论结束后向账号提问】
-选择与主题最相关的账号，向他们提出3-5个问题，返回完整回答，每份带有编号，如 [I3]。
+向每种态度中人数相同的账号提出3-5个问题，返回完整回答，每份带有编号，如 [I3]。
+采访对象由程序选择，还没有采访过的人优先。
 
 【使用场景】
 - 帖子没有说明某人的理由或条件
@@ -800,7 +801,7 @@ class ReportAgent:
         self.simulation_id = simulation_id
         self.simulation_requirement = simulation_requirement
         
-        self.llm = llm_client or LLMClient()
+        self.llm = llm_client or LLMClient(model=Config.REPORT_LLM_MODEL_NAME)
         self.zep_tools = zep_tools or ZepToolsService()
         
         # 不看讨论、仅凭文档的回答（在 generate_report 中生成）
@@ -942,7 +943,8 @@ class ReportAgent:
                     simulation_id=self.simulation_id,
                     interview_requirement=interview_topic,
                     simulation_requirement=self.simulation_requirement,
-                    max_agents=max_agents
+                    max_agents=max_agents,
+                    interviewed=self.evidence.interviewed
                 )
                 for interview in result.interviews:
                     interview.number = self.evidence.add_interview(
@@ -1165,7 +1167,8 @@ class ReportAgent:
         if stats["speakers"] > 10:
             lines.append(t("report.aboutBusiest", share=stats["busiest_share"]))
         if stats["interviewed"]:
-            lines.append(t("report.aboutInterviews", people=stats["interviewed"]))
+            lines.append(t(
+                "report.aboutInterviews", people=stats["interviewed"], accounts=stats["accounts"]))
         elif evidence.interviews_asked:
             lines.append(t("report.aboutNoInterviews"))
         if evidence.unsupported_quotes:
@@ -1591,10 +1594,19 @@ class ReportAgent:
         
         return final_answer
     
+    def _save_unfinished(self, report_id: str, outline: ReportOutline, finished: int) -> None:
+        """每写完一章保存一次，使报告出错后可以从下一章继续"""
+        ReportManager.save_unfinished(report_id, {
+            "outline": {**outline.to_dict(), "sections": [vars(section) for section in outline.sections]},
+            "baseline": self.baseline,
+            "finished": finished, "evidence": self.evidence.progress(),
+        })
+    
     def generate_report(
         self, 
         progress_callback: Optional[Callable[[str, int, str], None]] = None,
-        report_id: Optional[str] = None
+        report_id: Optional[str] = None,
+        resume: bool = False
     ) -> Report:
         """
         生成完整报告（分章节实时输出）
@@ -1613,6 +1625,7 @@ class ReportAgent:
         Args:
             progress_callback: 进度回调函数 (stage, progress, message)
             report_id: 报告ID（可选，如果不传则自动生成）
+            resume: 继续未完成的报告，保留已写好的章节；大纲尚未完成时从头开始
             
         Returns:
             Report: 完整报告
@@ -1642,6 +1655,9 @@ class ReportAgent:
             
             # 初始化日志记录器（结构化日志 agent_log.jsonl）
             self.report_logger = ReportLogger(report_id)
+            saved = ReportManager.get_unfinished(report_id) if resume else None
+            if resume:
+                self.report_logger.log("report_resumed", "pending", {"message": t('report.resumed')})
             self.report_logger.log_start(
                 simulation_id=self.simulation_id,
                 graph_id=self.graph_id,
@@ -1669,18 +1685,26 @@ class ReportAgent:
             
             # 记录规划开始日志
             self.report_logger.log_planning_start()
-            self.baseline = self._answer_from_document()
-            
             if progress_callback:
                 progress_callback("planning", 0, t('progress.startPlanningOutline'))
             
-            outline = self.plan_outline(
-                progress_callback=lambda stage, prog, msg: 
-                    progress_callback(stage, prog // 5, msg) if progress_callback else None
-            )
-            # 占位，使目录从一开始就完整；内容在其他章节完成后写入
-            outline.sections.append(ReportSection(title=t('report.aboutTitle')))
+            if saved:
+                self.evidence.restore(saved["evidence"])
+                self.baseline = saved["baseline"]
+                outline = ReportOutline(
+                    title=saved["outline"]["title"], summary=saved["outline"]["summary"],
+                    sections=[ReportSection(**section) for section in saved["outline"]["sections"]])
+            else:
+                self.baseline = self._answer_from_document()
+                outline = self.plan_outline(
+                    progress_callback=lambda stage, prog, msg: 
+                        progress_callback(stage, prog // 5, msg) if progress_callback else None
+                )
+                # 占位，使目录从一开始就完整；内容在其他章节完成后写入
+                outline.sections.append(ReportSection(title=t('report.aboutTitle')))
             report.outline = outline
+            finished = saved["finished"] if saved else 0
+            self._save_unfinished(report_id, outline, finished)
             
             # 记录规划完成日志
             self.report_logger.log_planning_complete(outline.to_dict())
@@ -1703,6 +1727,10 @@ class ReportAgent:
             
             for i, section in enumerate(outline.sections):
                 section_num = i + 1
+                if section_num <= finished:
+                    generated_sections.append(f"## {section.title}\n\n{section.content}")
+                    completed_section_titles.append(section.title)
+                    continue
                 base_progress = 20 + int((i / total_sections) * 70)
                 
                 # 更新进度
@@ -1755,6 +1783,7 @@ class ReportAgent:
                         full_content=full_section_content.strip()
                     )
 
+                self._save_unfinished(report_id, outline, section_num)
                 logger.info(t('report.sectionSaved', reportId=report_id, sectionNum=f"{section_num:02d}"))
                 
                 # 更新进度
@@ -1792,6 +1821,7 @@ class ReportAgent:
             
             # 保存最终报告
             ReportManager.save_report(report)
+            ReportManager.delete_unfinished(report_id)
             ReportManager.update_progress(
                 report_id, "completed", 100, t('progress.reportComplete'),
                 completed_sections=completed_section_titles
@@ -2171,6 +2201,26 @@ class ReportManager:
             json.dump(outline.to_dict(), f, ensure_ascii=False, indent=2)
         
         logger.info(t('report.outlineSaved', reportId=report_id))
+    
+    @classmethod
+    def _unfinished_path(cls, report_id: str) -> str:
+        return os.path.join(cls._get_report_folder(report_id), "unfinished.json")
+    
+    @classmethod
+    def save_unfinished(cls, report_id: str, state: Dict[str, Any]) -> None:
+        write_json(cls._unfinished_path(report_id), state)
+    
+    @classmethod
+    def get_unfinished(cls, report_id: str) -> Optional[Dict[str, Any]]:
+        if not os.path.exists(cls._unfinished_path(report_id)):
+            return None
+        with open(cls._unfinished_path(report_id), encoding="utf-8") as f:
+            return json.load(f)
+    
+    @classmethod
+    def delete_unfinished(cls, report_id: str) -> None:
+        if os.path.exists(cls._unfinished_path(report_id)):
+            os.remove(cls._unfinished_path(report_id))
     
     @classmethod
     def save_sources(cls, report_id: str, sources: Dict[str, Dict[str, Any]]) -> None:

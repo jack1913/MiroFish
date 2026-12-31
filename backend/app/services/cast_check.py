@@ -3,6 +3,7 @@
 只使用文字统计，不调用语言模型。
 """
 
+import re
 from typing import Any, Dict, List
 
 import numpy as np
@@ -17,16 +18,35 @@ ALMOST_IDENTICAL = 0.8
 MAX_PAIRS = 5
 
 
+def _same_name(profiles: List[Dict[str, Any]], people: List[int]) -> List[List[int]]:
+    """一个名称包含另一个，如 "Kwitek" 和 "Kwitek Software"：[[较短的, 较长的]]
+
+    人物与机构分开比较，因为店主和以其命名的店是两个账号。
+    """
+    words = {i: re.findall(r"\w+", profiles[i]["name"].casefold()) for i in people}
+    is_organization = {i: profiles[i].get("gender") == "other" for i in people}
+
+    def inside(short: List[str], long: List[str]) -> bool:
+        return len(short) < len(long) and any(
+            long[start:start + len(short)] == short for start in range(len(long) - len(short) + 1))
+
+    return [
+        [a, b] for a in people for b in people
+        if words[a] and is_organization[a] == is_organization[b] and inside(words[a], words[b])
+    ][:MAX_PAIRS]
+
+
 def check_cast(profiles: List[Dict[str, Any]], excluded: List[int]) -> Dict[str, Any]:
-    """返回 {"similar": [[id, id]], "generic": [id]}，id 是人物的序号"""
+    """返回 {"same_name": [[id, id]], "similar": [[id, id]], "generic": [id]}，id 是人物的序号"""
     people = [index for index in range(len(profiles)) if index not in excluded]
     generic = [
         index for index in people
         if len(profiles[index].get("persona") or "") < MIN_PERSONA_CHARS
     ]
+    same_name = _same_name(profiles, people)
     compared = [index for index in people if index not in generic]
     if len(compared) < 2:
-        return {"similar": [], "generic": generic}
+        return {"same_name": same_name, "similar": [], "generic": generic}
 
     texts = [profiles[i]["persona"].replace(profiles[i]["name"], "") for i in compared]
     # 字符片段对中文和有词尾变化的语言同样有效
@@ -44,4 +64,5 @@ def check_cast(profiles: List[Dict[str, Any]], excluded: List[int]) -> Dict[str,
         ),
         reverse=True,
     )
-    return {"similar": [pair for _, _, pair in found[:MAX_PAIRS]], "generic": generic}
+    similar = [pair for _, _, pair in found if sorted(pair) not in map(sorted, same_name)]
+    return {"same_name": same_name, "similar": similar[:MAX_PAIRS], "generic": generic}

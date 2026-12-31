@@ -40,7 +40,8 @@ def generate_report():
     请求（JSON）：
         {
             "simulation_id": "sim_xxxx",    // 必填，模拟ID
-            "force_regenerate": false        // 可选，强制重新生成
+            "force_regenerate": false,       // 可选，强制重新生成
+            "resume_report_id": "report_xxx" // 可选，继续这份失败的报告，保留已写好的章节
         }
     
     返回：
@@ -154,7 +155,8 @@ def generate_report():
         
         # 提前生成 report_id，以便立即返回给前端
         import uuid
-        report_id = f"report_{uuid.uuid4().hex[:12]}"
+        resume_id = data.get('resume_report_id')
+        report_id = resume_id or f"report_{uuid.uuid4().hex[:12]}"
         
         # Register the background report as a graph reader under the same lock
         # used by graph deletion and updater startup. A lock itself cannot be
@@ -208,10 +210,24 @@ def generate_report():
                     ),
                 }), 409
 
+            if resume_id:
+                ReportManager.fail_if_interrupted(resume_id)
+                unfinished = ReportManager.get_report(resume_id)
+                if unfinished is None or unfinished.simulation_id != simulation_id:
+                    return jsonify({
+                        "success": False,
+                        "error": t('api.reportNotFound', id=resume_id)
+                    }), 404
+                if (
+                    unfinished.status != ReportStatus.FAILED
+                    or resume_id in get_graph_readers(unfinished.graph_id)
+                ):
+                    return jsonify({"success": False, "error": t('api.reportNotFailed')}), 409
+
             # Cached-report reuse is now part of the same atomic barrier, so a
             # concurrent rerun cannot make the returned report stale between
             # the status check and response.
-            if not force_regenerate:
+            if not force_regenerate and not resume_id:
                 existing_report = ReportManager.get_report_by_simulation(
                     simulation_id
                 )
@@ -270,7 +286,8 @@ def generate_report():
                     with count_tokens(manager._get_simulation_dir(simulation_id), "report"):
                         report = agent.generate_report(
                             progress_callback=progress_callback,
-                            report_id=report_id
+                            report_id=report_id,
+                            **({"resume": True} if resume_id else {})
                         )
                     ReportManager.save_report(report)
 

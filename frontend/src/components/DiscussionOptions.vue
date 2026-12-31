@@ -39,7 +39,7 @@
     </details>
 
     <!-- 费用 -->
-    <details :open="!plan.addToGraph || Boolean(plan.tokenLimit)">
+    <details :open="plan.addToGraph || Boolean(plan.tokenLimit)">
       <summary>{{ $t('plan.costTitle') }}</summary>
       <label class="check">
         <input v-model="plan.addToGraph" type="checkbox" />

@@ -1,4 +1,5 @@
 import service from './index'
+import { finishWork } from './work'
 
 /**
  * 创建模拟
@@ -172,10 +173,30 @@ export const getEnvStatus = (data) => {
 
 /**
  * 讨论后提问；有选项时服务器统计答案
- * @param {Object} data - { question, options, agent_ids, group_answers }
+ * @param {Object} data - { question, options, agent_ids, group_answers, keep }
  */
 export const askPeople = (simulationId, data) => {
-  return service.post(`/api/simulation/${simulationId}/ask`, data)
+  return finishWork(service.post(`/api/simulation/${simulationId}/ask`, data))
+}
+
+/** 最近一次调查，以及仍在进行的调查: { task_id, survey } */
+export const getLastSurvey = (simulationId) => {
+  return service.get(`/api/simulation/${simulationId}/survey`)
+}
+
+/** 讨论开始前修改人物: { persona, stance } */
+export const changePerson = (simulationId, agentId, data) => {
+  return service.post(`/api/simulation/${simulationId}/people/${agentId}`, data)
+}
+
+/** 不经过讨论比较几个版本（调用语言模型）: { versions, agent_ids } */
+export const testMessages = (simulationId, data) => {
+  return finishWork(service.post(`/api/simulation/${simulationId}/message-test`, data))
+}
+
+/** 上一次比较，以及仍在进行的比较: { task_id, result } */
+export const getMessageTest = (simulationId) => {
+  return service.get(`/api/simulation/${simulationId}/message-test`)
 }
 
 /**
@@ -200,7 +221,7 @@ export const compareVersions = (simulationId) => {
 
 /** 把所有版本中的反对意见归类并统计人数（调用语言模型） */
 export const countThemes = (simulationId) => {
-  return service.post(`/api/simulation/${simulationId}/themes`)
+  return finishWork(service.post(`/api/simulation/${simulationId}/themes`))
 }
 
 /**
@@ -222,7 +243,7 @@ export const getKnownResult = (simulationId) => {
 }
 
 export const checkKnownResult = (simulationId, outcomes) => {
-  return service.post(`/api/simulation/${simulationId}/known-result`, { outcomes })
+  return finishWork(service.post(`/api/simulation/${simulationId}/known-result`, { outcomes }))
 }
 
 /** 每一步使用的 token */

@@ -68,6 +68,10 @@ def _split_quotes(content: str) -> List[str]:
     return quotes or [content]
 
 
+_PROGRESS = (
+    "interviews_asked", "interviewed", "checked_quotes", "unsupported_quotes", "unsupported_figures")
+
+
 @dataclass
 class Statement:
     number: str
@@ -113,6 +117,7 @@ class ReportEvidence:
         self.document = document
         self._document_statement = Statement("", "", document, "document")
         self.interviews_asked = 0
+        self.interviewed: List[int] = []  # agent_id
         self.checked_quotes = 0
         self.unsupported_quotes = 0
         self.unsupported_figures: List[str] = []
@@ -222,6 +227,28 @@ class ReportEvidence:
                 s.author for s in self.statements.values() if s.kind == "interview"
             }),
         }
+
+    # ----- continuing an unfinished report -----
+
+    def progress(self) -> Dict:
+        """What the report has learned so far, beyond the discussion itself."""
+        return {
+            "said": self._said(),
+            "interviews": [[s.author, s.text] for s in self.statements.values() if s.kind == "interview"],
+            **{key: getattr(self, key) for key in _PROGRESS},
+        }
+
+    def restore(self, progress: Dict) -> None:
+        """Raises ValueError if the discussion changed, because its numbers would point elsewhere."""
+        if progress["said"] != self._said():
+            raise ValueError(t("report.discussionChanged"))
+        for author, answer in progress["interviews"]:
+            self.add_interview(author, answer)
+        for key in _PROGRESS:
+            setattr(self, key, progress[key])
+
+    def _said(self) -> List[List]:
+        return [[s.number, s.author, s.text] for s in self.statements.values() if s.kind != "interview"]
 
     # ----- checking -----
 

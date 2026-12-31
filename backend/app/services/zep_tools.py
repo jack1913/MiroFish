@@ -9,6 +9,7 @@
 """
 
 import json
+import random
 from typing import Dict, Any, List, Optional
 from dataclasses import dataclass, field
 
@@ -1082,14 +1083,15 @@ class ZepToolsService:
         interview_requirement: str,
         simulation_requirement: str = "",
         max_agents: int = 5,
-        custom_questions: List[str] = None
+        custom_questions: List[str] = None,
+        interviewed: Optional[List[int]] = None
     ) -> InterviewResult:
         """
         【InterviewAgents - 深度采访】
         
         调用真实的OASIS采访API，采访模拟中正在运行的Agent：
         1. 自动读取人设文件，了解所有模拟Agent
-        2. 使用LLM分析采访需求，智能选择最相关的Agent
+        2. 由程序从每种态度中选出人数相同的Agent
         3. 使用LLM生成采访问题
         4. 调用 /api/simulation/interview/batch 接口进行真实采访（双平台同时采访）
         5. 整合所有采访结果，生成采访报告
@@ -1107,6 +1109,7 @@ class ZepToolsService:
             simulation_requirement: 模拟需求背景（可选）
             max_agents: 最多采访的Agent数量
             custom_questions: 自定义采访问题（可选，若不提供则自动生成）
+            interviewed: 已经采访过的人的编号；新选的人会加入其中
             
         Returns:
             InterviewResult: 采访结果
@@ -1131,17 +1134,17 @@ class ZepToolsService:
         result.total_agents = len(profiles)
         logger.info(t("console.loadedProfiles", count=len(profiles)))
         
-        # Step 2: 使用LLM选择要采访的Agent（返回agent_id列表）
-        selected_agents, selected_indices, selection_reasoning = self._select_agents_for_interview(
-            profiles=profiles,
-            interview_requirement=interview_requirement,
-            simulation_requirement=simulation_requirement,
-            max_agents=max_agents,
-            excluded=self._excluded_agents(simulation_id)
-        )
+        # Step 2: 由程序选择采访对象
+        people = self._participants(simulation_id) or [
+            {"agent_id": index, "stance": None, "type": None} for index in range(len(profiles))
+        ]
+        selected_indices = self._choose_interviewees(
+            people, max_agents, [] if interviewed is None else interviewed)
+        selected_agents = [profiles[index] for index in selected_indices]
         
         result.selected_agents = selected_agents
-        result.selection_reasoning = selection_reasoning
+        result.selection_reasoning = t(
+            "report.interviewSelection", asked=len(selected_indices), total=len(people))
         logger.info(t("console.selectedAgentsForInterview", count=len(selected_agents), indices=selected_indices))
         
         # Step 3: 生成采访问题（如果没有提供）
@@ -1269,13 +1272,11 @@ class ZepToolsService:
         return profile.get("name") or profile.get("realname") or profile.get("username") or f"Agent_{index}"
     
     @staticmethod
-    def _excluded_agents(simulation_id: str) -> frozenset:
+    def _participants(simulation_id: str) -> List[Dict[str, Any]]:
+        from .discussion_plan import people_groups
         from .simulation_manager import SimulationManager
         
-        config = SimulationManager().get_simulation_config(simulation_id) or {}
-        return frozenset(
-            agent["agent_id"] for agent in config.get("agent_configs", []) if agent.get("excluded")
-        )
+        return people_groups(SimulationManager().get_simulation_config(simulation_id) or {})
     
     @staticmethod
     def _interview_platform(simulation_id: str) -> str:
@@ -1352,87 +1353,32 @@ class ZepToolsService:
         
         return profiles
     
-    def _select_agents_for_interview(
-        self,
-        profiles: List[Dict[str, Any]],
-        interview_requirement: str,
-        simulation_requirement: str,
-        max_agents: int,
-        excluded: frozenset = frozenset()
-    ) -> tuple:
+    @staticmethod
+    def _choose_interviewees(
+        people: List[Dict[str, Any]], count: int, interviewed: List[int]
+    ) -> List[int]:
         """
-        使用LLM选择要采访的Agent（excluded: 用户排除的账号，没有参加讨论）
+        由程序选择采访对象，使每种态度的人数尽量相同，还没有采访过的人优先
+
+        由模型挑选时，报告只会听到它认为有意思的人。
         
-        Returns:
-            tuple: (selected_agents, selected_indices, reasoning)
-                - selected_agents: 选中Agent的完整信息列表
-                - selected_indices: 选中Agent的索引列表（用于API调用）
-                - reasoning: 选择理由
+        Args:
+            people: 参加讨论的人物 [{"agent_id", "stance", "type"}]
+            interviewed: 本报告已经采访过的人，新选的人会加入其中
         """
-        
-        # 构建Agent摘要列表
-        agent_summaries = []
-        available = [i for i in range(len(profiles)) if i not in excluded]
-        for i in available:
-            profile = profiles[i]
-            summary = {
-                "index": i,
-                "name": self._agent_name(profile, i),
-                "profession": profile.get("profession", t("common.unknown")),
-                "bio": profile.get("bio", "")[:200],
-                "interested_topics": profile.get("interested_topics", [])
-            }
-            agent_summaries.append(summary)
-        
-        system_prompt = """你是一个专业的采访策划专家。你的任务是根据采访需求，从模拟Agent列表中选择最适合采访的对象。
-
-选择标准：
-1. Agent的身份/职业与采访主题相关
-2. Agent可能持有独特或有价值的观点
-3. 选择多样化的视角（如：支持方、反对方、中立方、专业人士等）
-4. 优先选择与事件直接相关的角色
-
-返回JSON格式：
-{
-    "selected_indices": [选中Agent的索引列表],
-    "reasoning": "选择理由说明"
-}"""
-        # "reasoning" is shown to the user in the report's interview panel.
-        system_prompt += f"\n\n{get_strict_language_instruction()}"
-
-        user_prompt = f"""采访需求：
-{interview_requirement}
-
-模拟背景：
-{simulation_requirement if simulation_requirement else "未提供"}
-
-可选择的Agent列表（共{len(agent_summaries)}个）：
-{json.dumps(agent_summaries, ensure_ascii=False, indent=2)}
-
-请选择最多{max_agents}个最适合采访的Agent，并说明选择理由。"""
-
-        try:
-            response = self.llm.chat_json(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt}
-                ],
-                temperature=0.3
-            )
-            
-            selected_indices = [
-                index for index in dict.fromkeys(response.get("selected_indices", []))
-                if index in available
-            ][:max_agents]
-            reasoning = response.get("reasoning", "基于相关性自动选择")
-            
-            return [profiles[index] for index in selected_indices], selected_indices, reasoning
-            
-        except Exception as e:
-            logger.warning(t("console.llmSelectAgentFailed", error=e))
-            # 降级：选择前N个
-            indices = available[:max_agents]
-            return [profiles[i] for i in indices], indices, "使用默认选择策略"
+        left = random.Random(0).sample(people, len(people))
+        chosen: List[Dict[str, Any]] = []
+        while left and len(chosen) < count:
+            person = min(left, key=lambda p: (
+                interviewed.count(p["agent_id"]),
+                sum(other["stance"] == p["stance"] for other in chosen),
+                sum(other["type"] == p["type"] for other in chosen),
+            ))
+            left.remove(person)
+            chosen.append(person)
+        ids = [person["agent_id"] for person in chosen]
+        interviewed.extend(ids)
+        return ids
     
     def _generate_interview_questions(
         self,

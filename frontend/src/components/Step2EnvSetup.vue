@@ -39,7 +39,12 @@
         <div v-if="castProblems.length" class="wf-problem">
           <strong>{{ $t('plan.castTitle') }}</strong>
           <ul>
-            <li v-for="problem in castProblems" :key="problem">{{ problem }}</li>
+            <li v-for="problem in castProblems" :key="problem.text">
+              {{ problem.text }}
+              <button type="button" class="wf-link" @click="toggleExcluded(problem.id)">
+                {{ $t('plan.castLeaveOut', { name: problem.name }) }}
+              </button>
+            </li>
           </ul>
           {{ $t('plan.castText') }}
         </div>
@@ -63,10 +68,32 @@
                 <p v-if="person.evidence?.length" class="wf-muted">
                   {{ $t('plan.evidence', { text: person.evidence.join(' / ') }) }}
                 </p>
-                <p class="wf-muted persona">{{ person.persona }}</p>
-                <button v-if="ready" type="button" class="wf-link" @click="toggleExcluded(person.id)">
-                  {{ person.excluded ? $t('plan.include') : $t('plan.exclude') }}
-                </button>
+                <form v-if="editing?.id === person.id" @submit.prevent="savePerson">
+                  <label class="field">
+                    <span>{{ $t('plan.editText') }}</span>
+                    <textarea v-model="editing.persona" rows="10" required maxlength="5000"></textarea>
+                  </label>
+                  <label class="field">
+                    <span>{{ $t('plan.editStance') }}</span>
+                    <select v-model="editing.stance">
+                      <option v-for="stance in STANCES" :key="stance" :value="stance">{{ stanceLabel(stance) }}</option>
+                    </select>
+                  </label>
+                  <p v-if="editError" class="wf-problem" role="alert">{{ editError }}</p>
+                  <button type="submit" class="wf-button">{{ $t('plan.savePerson') }}</button>
+                  <button type="button" class="wf-link" @click="editing = null">{{ $t('plan.cancelEdit') }}</button>
+                </form>
+                <template v-else>
+                  <p class="wf-muted persona">{{ person.persona }}</p>
+                  <div v-if="ready" class="person-actions">
+                    <button type="button" class="wf-link" @click="toggleExcluded(person.id)">
+                      {{ person.excluded ? $t('plan.include') : $t('plan.exclude') }}
+                    </button>
+                    <button v-if="!alreadyRun" type="button" class="wf-link" @click="edit(person)">
+                      {{ $t('plan.editPerson') }}
+                    </button>
+                  </div>
+                </template>
               </div>
             </details>
           </li>
@@ -102,6 +129,7 @@
           </label>
         </fieldset>
 
+        <QuickTest :simulationId="simulationId" :people="participants" :posts="openingPosts.map(post => post.content)" />
         <DiscussionOptions v-model="plan" :people="participants" :rounds="rounds" />
         <MessageVersions
           v-if="openingPosts.length > 0"
@@ -143,6 +171,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  changePerson,
   checkCast,
   estimateTokens,
   prepareSimulation,
@@ -153,6 +182,7 @@ import {
 } from '../api/simulation'
 import DiscussionOptions from './DiscussionOptions.vue'
 import MessageVersions from './MessageVersions.vue'
+import QuickTest from './QuickTest.vue'
 import TechnicalLog from './TechnicalLog.vue'
 import TokenUsage from './TokenUsage.vue'
 
@@ -181,8 +211,8 @@ const stanceFilter = ref(null)
 const showAll = ref(false)
 const rounds = ref(40)
 const excluded = ref([])
-const plan = ref({ question: '', options: '', events: [], addToGraph: true, tokenLimit: null })
-const cast = ref({ similar: [], generic: [] })
+const plan = ref({ question: '', options: '', events: [], addToGraph: false, tokenLimit: null })
+const cast = ref({ same_name: [], similar: [], generic: [] })
 const estimate = ref(null)
 const planError = ref('')
 const starting = ref(false)
@@ -212,14 +242,21 @@ const people = computed(() => {
 
 const castProblems = computed(() => {
   const name = (id) => profiles.value[id]?.name
+  // 保留发表开场帖子的账号，否则可能没有可以讨论的内容
+  const authors = openingPosts.value.map(post => post.poster_agent_id)
+  const pair = (key) => ([first, second]) => {
+    const id = authors.includes(first) ? second : first
+    return { id, name: name(id), text: t(key, { first: name(first), second: name(second) }) }
+  }
   return [
-    ...cast.value.similar.map(([first, second]) => t('plan.castSimilar', { first: name(first), second: name(second) })),
-    ...cast.value.generic.map(id => t('plan.castGeneric', { name: name(id) }))
+    ...cast.value.same_name.map(pair('plan.castSameName')),
+    ...cast.value.similar.map(pair('plan.castSimilar')),
+    ...cast.value.generic.map(id => ({ id, name: name(id), text: t('plan.castGeneric', { name: name(id) }) }))
   ]
 })
 
 const participants = computed(() => profiles.value
-  .map((profile, id) => ({ id, name: profile.name }))
+  .map((profile, id) => ({ id, name: profile.name, personaLength: profile.persona.length }))
   .filter(person => !excluded.value.includes(person.id)))
 
 const visiblePeople = computed(() => showAll.value ? people.value : people.value.slice(0, FIRST_VISIBLE))
@@ -367,9 +404,31 @@ const readPlan = (config) => {
     question: config.poll?.question || '',
     options: (config.poll?.options || []).join('\n'),
     events: (config.event_config.scheduled_events || []).map(event => ({ ...event })),
-    addToGraph: config.add_to_graph !== false,
+    addToGraph: config.add_to_graph === true,
     tokenLimit: config.token_limit || null
   }
+}
+
+const editing = ref(null) // { id, persona, stance }
+const editError = ref('')
+
+const edit = ({ id, persona, stance }) => {
+  editError.value = ''
+  editing.value = { id, persona, stance }
+}
+
+const savePerson = async () => {
+  const { id, persona, stance } = editing.value
+  try {
+    await changePerson(props.simulationId, id, { persona, stance })
+  } catch (err) {
+    editError.value = err.message
+    return
+  }
+  profiles.value[id].persona = persona.trim()
+  simulationConfig.value.agent_configs.find(agent => agent.agent_id === id).stance = stance
+  editing.value = null
+  loadHint(cast, checkCast(props.simulationId, excluded.value))
 }
 
 const toggleExcluded = (id) => {
@@ -494,8 +553,19 @@ onUnmounted(stopPolling)
   text-decoration: line-through;
 }
 
-.profile .wf-link {
+.person-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
   margin-top: 10px;
+}
+
+.profile form {
+  margin-top: 14px;
+}
+
+.profile form .wf-link {
+  margin-left: 18px;
 }
 
 .people details:not([open]) .role {

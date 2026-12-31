@@ -40,6 +40,16 @@ BIO_MAX_LENGTH = 150
 STANCES = ("supportive", "opposing", "neutral", "observer")
 
 
+# 编造的经历和性格会使人物偏离文档；资料没有的内容应当保持未知
+PERSONA_FACT_RULES = """\
+事实规则:
+- 事实只来自上面的资料。资料没有说明的经历、金额、频率、爱好、性格和名言，不要编造
+- 重要的内容若资料没有说明，在最后用一句话写明"未知: ……"，这样账号就不会声称自己有过这些经历
+- 可以根据处境推断其会担心什么，但要写成担心或想法，不要写成发生过的事
+- 事件还没有人讨论：不要写该账号已经对它作出的反应或说过的话
+"""
+
+
 def _shorten(text: str, limit: int) -> str:
     """截断文本，不在单词中间断开（中文没有空格，直接按长度截断）。"""
     if len(text) <= limit:
@@ -228,6 +238,12 @@ class OasisAgentProfile:
         }
 
 
+def user_char(bio: str, persona: str) -> str:
+    """Twitter 账号的完整人设；CSV 中用空格代替换行"""
+    text = f"{bio} {persona}" if persona and persona != bio else bio
+    return text.replace('\n', ' ').replace('\r', ' ')
+
+
 class OasisProfileGenerator:
     """
     OASIS Profile生成器
@@ -236,7 +252,7 @@ class OasisProfileGenerator:
     
     优化特性：
     1. 检索图谱以获取更丰富的上下文
-    2. 生成非常详细的人设（包括基本信息、职业经历、性格特征、社交媒体行为等）
+    2. 人设以习惯、条件和理由为主，不编造资料中没有的经历
     3. 区分个人实体和抽象群体实体
     """
     
@@ -663,7 +679,7 @@ class OasisProfileGenerator:
     
     def _get_system_prompt(self) -> str:
         """获取系统提示词"""
-        base_prompt = "你是社交媒体用户画像生成专家。生成详细、真实的人设用于舆论模拟,最大程度还原已有现实情况。必须返回有效的JSON格式，所有字符串值不能包含未转义的换行符。"
+        base_prompt = "你为舆论模拟撰写账号人设，只依据给出的资料。必须返回有效的JSON格式，所有字符串值不能包含未转义的换行符。"
         return f"{base_prompt}\n\n{get_strict_language_instruction()}"
     
     @staticmethod
@@ -713,7 +729,7 @@ class OasisProfileGenerator:
 - 公司、媒体、平台、政府部门等机构: persona写该机构官方账号的定位、立场和发言风格，age填30，gender填"other"
 """
         
-        return f"""为实体生成详细的社交媒体用户人设,最大程度还原已有现实情况。
+        return f"""为实体写一个社交媒体账号的人设。账号将据此讨论一个事件，因此重要的是其习惯、条件和理由，而不是生平故事。
 {type_rule}
 实体名称: {entity_name}
 实体类型: {entity_type}
@@ -725,15 +741,14 @@ class OasisProfileGenerator:
 
 请生成JSON，包含以下字段:
 
-1. bio: 社交媒体简介，200字
-2. persona: 详细人设描述（2000字的纯文本），需包含:
-   - 基本信息（年龄、职业、教育背景、所在地）
-   - 人物背景（重要经历、与事件的关联、社会关系）
-   - 性格特征（MBTI类型、核心性格、情绪表达方式）
-   - 社交媒体行为（发帖频率、内容偏好、互动风格、语言特点）
-   - 立场观点（对话题的态度、可能被激怒/感动的内容）
-   - 独特特征（口头禅、特殊经历、个人爱好）
-   - 个人记忆（人设的重要部分，要介绍这个个体与事件的关联，以及这个个体在事件中的已有动作与反应）
+1. bio: 社交媒体简介，不超过200字，只写资料中有的内容
+2. persona: 人设描述（600到1000字的纯文本），依次写:
+   - 身份：职业、所在地，与文中其他人或机构的关系
+   - 现在的做法：在这件事上现在怎么做，多久一次，花费多少钱、时间或精力
+   - 限制：预算、规则、习惯、设备，或由谁决定
+   - 想要什么，以及具体因为什么会拒绝
+   - 什么条件或证据会改变其看法
+   - 说话方式：一句话，符合其身份
 3. age: 年龄数字（必须是整数）
 4. gender: 性别，必须是英文: "male" 或 "female"
 5. mbti: MBTI类型（如INTJ、ENFP等）
@@ -745,9 +760,8 @@ class OasisProfileGenerator:
 - 所有字段值必须是字符串或数字，不要使用换行符
 - persona必须是一段连贯的文字描述
 - {get_language_instruction()} (gender字段必须用英文)
-- 内容要与实体信息保持一致
 - age必须是有效的整数，{gender_rule}
-"""
+{PERSONA_FACT_RULES}"""
 
     def _build_group_persona_prompt(
         self,
@@ -762,7 +776,7 @@ class OasisProfileGenerator:
         attrs_str = json.dumps(entity_attributes, ensure_ascii=False) if entity_attributes else "无"
         context_str = context[:3000] if context else "无额外上下文"
         
-        return f"""为机构/群体实体生成详细的社交媒体账号设定,最大程度还原已有现实情况。
+        return f"""为机构或群体写一个官方社交媒体账号的设定。账号将据此讨论一个事件，因此重要的是其职责、利益和限制。
 
 实体名称: {entity_name}
 实体类型: {entity_type}
@@ -774,15 +788,14 @@ class OasisProfileGenerator:
 
 请生成JSON，包含以下字段:
 
-1. bio: 官方账号简介，200字，专业得体
-2. persona: 详细账号设定描述（2000字的纯文本），需包含:
-   - 机构基本信息（正式名称、机构性质、成立背景、主要职能）
-   - 账号定位（账号类型、目标受众、核心功能）
-   - 发言风格（语言特点、常用表达、禁忌话题）
-   - 发布内容特点（内容类型、发布频率、活跃时间段）
-   - 立场态度（对核心话题的官方立场、面对争议的处理方式）
-   - 特殊说明（代表的群体画像、运营习惯）
-   - 机构记忆（机构人设的重要部分，要介绍这个机构与事件的关联，以及这个机构在事件中的已有动作与反应）
+1. bio: 官方账号简介，不超过200字，只写资料中有的内容
+2. persona: 账号设定描述（600到1000字的纯文本），依次写:
+   - 身份：是什么机构，做什么，为谁服务，与文中其他人或机构的关系
+   - 在这件事上的利益：会得到什么，会失去什么
+   - 限制：规则、预算、承诺，哪些话不能说
+   - 具体因为什么会支持或拒绝
+   - 什么条件或证据会改变其立场
+   - 发言方式：一句话，符合其身份
 3. age: 固定填30（机构账号的虚拟年龄）
 4. gender: 固定填"other"（机构账号使用other表示非个人）
 5. mbti: MBTI类型，用于描述账号风格，如ISTJ代表严谨保守
@@ -795,7 +808,8 @@ class OasisProfileGenerator:
 - persona必须是一段连贯的文字描述，不要使用换行符
 - {get_language_instruction()} (gender字段必须用英文"other")
 - age必须是整数30，gender必须是字符串"other"
-- 机构账号发言要符合其身份定位"""
+- 对真实存在的机构，不要写资料没有说明的行为或立场
+{PERSONA_FACT_RULES}"""
     
     def _generate_profile_rule_based(
         self,
@@ -1128,13 +1142,6 @@ class OasisProfileGenerator:
             
             # 写入数据行
             for idx, profile in enumerate(profiles):
-                # user_char: 完整人设（bio + persona），用于LLM系统提示
-                user_char = profile.bio
-                if profile.persona and profile.persona != profile.bio:
-                    user_char = f"{profile.bio} {profile.persona}"
-                # 处理换行符（CSV中用空格替代）
-                user_char = user_char.replace('\n', ' ').replace('\r', ' ')
-                
                 # description: 简短简介，用于外部显示
                 description = profile.bio.replace('\n', ' ').replace('\r', ' ')
                 
@@ -1142,7 +1149,7 @@ class OasisProfileGenerator:
                     idx,                    # user_id: 从0开始的顺序ID
                     profile.name,           # name: 真实姓名
                     profile.user_name,      # username: 用户名
-                    user_char,              # user_char: 完整人设（内部LLM使用）
+                    user_char(profile.bio, profile.persona),  # user_char: 完整人设（内部LLM使用）
                     description             # description: 简短简介（外部显示）
                 ]
                 writer.writerow(row)

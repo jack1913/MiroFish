@@ -103,14 +103,14 @@ def test_two_versions_of_one_person_are_found():
     cast = [_person("Ola Baker", BAKER), _person("Jan Nurse", NURSE), _person("Ewa Coach", COACH),
             _person("Iza Oven", BAKER.replace("football", "chess"))]
 
-    assert check_cast(cast, []) == {"similar": [[0, 3]], "generic": []}
-    assert check_cast(cast, [3]) == {"similar": [], "generic": []}
+    assert check_cast(cast, []) == {"same_name": [], "similar": [[0, 3]], "generic": []}
+    assert check_cast(cast, [3]) == {"same_name": [], "similar": [], "generic": []}
 
 
 def test_a_person_without_a_real_description_is_reported():
     cast = [_person("Ola Baker", BAKER), _person("Jan Nurse", NURSE), _person("WHO", "is an organization.")]
 
-    assert check_cast(cast, []) == {"similar": [], "generic": [2]}
+    assert check_cast(cast, []) == {"same_name": [], "similar": [], "generic": [2]}
 
 
 def test_the_same_name_twice_is_one_person():
