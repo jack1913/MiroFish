@@ -53,9 +53,11 @@ Take the three strongest objections, new ones first. For each write:
 - two or three questions about what they did last time, never "would you buy"
 - the answer that would prove the user wrong
 
+For the first conversation, the survey page has a ready question, **Ask everyone: why did this fail?** Its answers show risks nobody mentioned in the discussion. Treat them as questions for real customers too.
+
 Then name one small sales test, such as an offer at the real price to ten customers.
 
-After those conversations, offer to rewrite the document: replace invented reasons with what real people said, without their names, and mark those actors as based on evidence. A second run then starts closer to reality. It is still not a forecast.
+After those conversations, offer a second run: prepare what real people said as excerpts for the field **Optional: what real customers said**, without names, and correct the document where they proved it wrong. A second run then starts closer to reality. It is still not a forecast.
 
 ## Several runs
 

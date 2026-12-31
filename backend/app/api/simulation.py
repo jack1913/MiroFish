@@ -11,7 +11,7 @@ from . import simulation_bp
 from .graph import project_lock
 from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
-from ..services import cast_check, discussion_plan, objection_themes, run_estimate
+from ..services import cast_check, discussion_plan, known_result, objection_themes, run_estimate
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
 from ..services.run_export import export_run
@@ -618,7 +618,8 @@ def prepare_simulation():
                         defined_entity_types=entity_types_list,
                         use_llm_for_profiles=use_llm_for_profiles,
                         progress_callback=progress_callback,
-                        parallel_profile_count=parallel_profile_count
+                        parallel_profile_count=parallel_profile_count,
+                    evidence=project.evidence
                     )
 
                 if result_state.status == SimulationStatus.FAILED:
@@ -1910,6 +1911,27 @@ def compare_message_variants(simulation_id: str):
 def count_objection_themes(simulation_id: str):
     """把所有版本中的反对意见归类，并统计每类由几个人提出（调用语言模型）"""
     return _plan_response(simulation_id, lambda: objection_themes.count_themes(simulation_id))
+
+
+@simulation_bp.route('/<simulation_id>/known-result', methods=['GET', 'POST'])
+def compare_with_known_result(simulation_id: str):
+    """用已知结果检验模拟；POST: {"outcomes": ["现实中发生的事"]}（调用语言模型）"""
+    if request.method == 'GET':
+        return _plan_response(simulation_id, lambda: known_result.read_known_result(simulation_id))
+    
+    def test():
+        folder = os.path.join(SimulationManager.SIMULATION_DATA_DIR, simulation_id)
+        # 先检查目录，因为读取状态会创建它
+        if not os.path.isdir(folder):
+            raise LookupError(simulation_id)
+        project = ProjectManager.get_project(SimulationManager().get_simulation(simulation_id).project_id)
+        return known_result.check_known_result(
+            simulation_id,
+            (request.get_json() or {}).get('outcomes'),
+            (project.simulation_requirement if project else None) or "",
+        )
+    
+    return _plan_response(simulation_id, test)
 
 
 def _excluded_ids(simulation_id: str) -> list[int]:

@@ -16,6 +16,7 @@ from ..config import Config
 from ..utils.graph_store import get_graph_store
 from ..utils.logger import get_logger
 from .zep_entity_reader import ZepEntityReader, FilteredEntities
+from .evidence import assign_excerpts
 from .oasis_profile_generator import OasisProfileGenerator, OasisAgentProfile
 from .simulation_config_generator import SimulationConfigGenerator, SimulationParameters
 from ..utils.locale import t
@@ -278,7 +279,8 @@ class SimulationManager:
         defined_entity_types: Optional[List[str]] = None,
         use_llm_for_profiles: bool = True,
         progress_callback: Optional[callable] = None,
-        parallel_profile_count: int = 3
+        parallel_profile_count: int = 3,
+        evidence: Optional[List[str]] = None
     ) -> SimulationState:
         """
         准备模拟环境（全程自动化）
@@ -383,6 +385,7 @@ class SimulationManager:
                 realtime_output_path = os.path.join(sim_dir, "twitter_profiles.csv")
                 realtime_platform = "twitter"
             
+            real_words = assign_excerpts(filtered.entities, evidence or [])
             profiles = generator.generate_profiles_from_entities(
                 entities=filtered.entities,
                 use_llm=use_llm_for_profiles,
@@ -391,7 +394,8 @@ class SimulationManager:
                 parallel_count=parallel_profile_count,  # 并行生成数量
                 realtime_output_path=realtime_output_path,  # 实时保存路径
                 output_platform=realtime_platform,  # 输出格式
-                simulation_requirement=simulation_requirement
+                simulation_requirement=simulation_requirement,
+                evidence=real_words
             )
             
             state.profiles_count = len(profiles)
@@ -469,6 +473,8 @@ class SimulationManager:
                     current=2,
                     total=3
                 )
+            
+            sim_params.unused_evidence = len(evidence or []) - sum(map(len, real_words.values()))
             
             # 保存配置文件
             config_path = os.path.join(sim_dir, "simulation_config.json")

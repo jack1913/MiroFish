@@ -104,6 +104,17 @@
               <p v-if="showMissing && !question.trim()" class="problem" role="alert">
                 {{ $t('home.missingQuestion') }}
               </p>
+              <details>
+                <summary>{{ $t('home.evidenceTitle') }}</summary>
+                <p id="evidence-hint">{{ $t('home.evidenceHint') }}</p>
+                <textarea
+                  v-model="evidence"
+                  rows="6"
+                  :aria-label="$t('home.evidenceTitle')"
+                  aria-describedby="evidence-hint"
+                  :placeholder="$t('home.evidenceExample')"
+                ></textarea>
+              </details>
               <button type="submit" class="button-primary">{{ $t('home.start') }}</button>
             </div>
           </section>
@@ -142,6 +153,7 @@ const FILE_TYPES = ['pdf', 'md', 'txt']
 const files = ref([])
 const rejectedFiles = ref([])
 const question = ref('')
+const evidence = ref('')
 const isDragOver = ref(false)
 const showMissing = ref(false)
 const fileInput = ref(null)
@@ -172,12 +184,22 @@ const startSimulation = () => {
     target.value.focus()
     return
   }
-  setPendingUpload(files.value, question.value)
+  setPendingUpload(files.value, question.value, evidence.value)
   router.push({ name: 'Process', params: { projectId: 'new' } })
 }
 </script>
 
 <style scoped>
+details {
+  margin: 16px 0 24px;
+}
+
+summary {
+  width: fit-content;
+  margin-bottom: 8px;
+  cursor: pointer;
+}
+
 .home {
   --ink: #000;
   --muted: #595959;

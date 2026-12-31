@@ -29,6 +29,7 @@ from ..utils.locale import (
 from ..utils.llm_client import _clean_chat_text
 from ..utils.openai_chat_compat import create_chat_completion, extract_chat_completion_text
 from ..utils.graph_store import get_graph_store
+from .evidence import evidence_prompt
 from .zep_entity_reader import EntityNode, ZepEntityReader
 
 logger = get_logger('mirofish.oasis_profile')
@@ -122,6 +123,9 @@ class OasisAgentProfile:
     
     # 对模拟事件的初始态度（STANCES 之一；模型没有给出有效值时为 None）
     stance: Optional[str] = None
+    
+    # 作为依据的真实客户的话
+    evidence: List[str] = field(default_factory=list)
     
     # 来源实体信息
     source_entity_uuid: Optional[str] = None
@@ -290,7 +294,8 @@ class OasisProfileGenerator:
         entity: EntityNode, 
         user_id: int,
         use_llm: bool = True,
-        simulation_requirement: str = ""
+        simulation_requirement: str = "",
+        evidence: Optional[List[str]] = None
     ) -> OasisAgentProfile:
         """
         从图谱实体生成OASIS Agent Profile
@@ -321,7 +326,8 @@ class OasisProfileGenerator:
                 entity_summary=entity.summary,
                 entity_attributes=entity.attributes,
                 context=context,
-                simulation_requirement=simulation_requirement
+                simulation_requirement=simulation_requirement,
+                evidence=evidence or []
             )
         else:
             # 使用规则生成基础人设
@@ -355,6 +361,7 @@ class OasisProfileGenerator:
             profession=profile_data.get("profession"),
             interested_topics=profile_data.get("interested_topics", []),
             stance=profile_data.get("stance"),
+            evidence=evidence or [],
             source_entity_uuid=entity.uuid,
             source_entity_type=entity_type,
         )
@@ -484,7 +491,8 @@ class OasisProfileGenerator:
         entity_summary: str,
         entity_attributes: Dict[str, Any],
         context: str,
-        simulation_requirement: str = ""
+        simulation_requirement: str = "",
+        evidence: Optional[List[str]] = None
     ) -> Dict[str, Any]:
         """
         使用LLM生成非常详细的人设
@@ -502,7 +510,7 @@ class OasisProfileGenerator:
         )
         prompt = build_prompt(
             entity_name, entity_type, entity_summary, entity_attributes, context
-        ) + self._stance_fields_prompt(simulation_requirement)
+        ) + evidence_prompt(evidence or []) + self._stance_fields_prompt(simulation_requirement)
 
         # 尝试多次生成，直到成功或达到最大重试次数
         max_attempts = 3
@@ -875,7 +883,8 @@ class OasisProfileGenerator:
         parallel_count: int = 5,
         realtime_output_path: Optional[str] = None,
         output_platform: str = "reddit",
-        simulation_requirement: str = ""
+        simulation_requirement: str = "",
+        evidence: Optional[Dict[int, List[str]]] = None
     ) -> List[OasisAgentProfile]:
         """
         批量从实体生成Agent Profile（支持并行生成）
@@ -949,7 +958,8 @@ class OasisProfileGenerator:
                     entity=entity,
                     user_id=idx,
                     use_llm=use_llm,
-                    simulation_requirement=simulation_requirement
+                    simulation_requirement=simulation_requirement,
+                    evidence=(evidence or {}).get(idx)
                 )
                 
                 # 实时输出生成的人设到控制台和日志
@@ -1205,6 +1215,8 @@ class OasisProfileGenerator:
                 item["profession"] = profile.profession
             if profile.interested_topics:
                 item["interested_topics"] = profile.interested_topics
+            if profile.evidence:
+                item["evidence"] = profile.evidence
             
             data.append(item)
         

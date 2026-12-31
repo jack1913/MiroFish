@@ -65,6 +65,7 @@
         </template>
       </article>
 
+      <KnownResult v-if="simulationId && complete" :simulationId="simulationId" />
       <SourceDialog ref="sourceDialog" :sources="sources" />
       <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
@@ -78,6 +79,7 @@ import { useI18n } from 'vue-i18n'
 import { getAgentLog, getReport, getReportSources } from '../api/report'
 import { compareVersions, exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
+import KnownResult from './KnownResult.vue'
 import SourceDialog from './SourceDialog.vue'
 import TechnicalLog from './TechnicalLog.vue'
 import TokenUsage from './TokenUsage.vue'

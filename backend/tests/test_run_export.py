@@ -33,7 +33,7 @@ def simulation_id(monkeypatch, tmp_path):
         {"agent_id": 1, "entity_name": "Ewa Lis", "entity_type": "Stylist", "stance": "opposing"},
     ]}))
     (folder / "reddit_profiles.json").write_text(json.dumps([
-        {"persona": "Owns a salon."}, {"persona": "Rents a chair."}]))
+        {"persona": "Owns a salon."}, {"persona": "Rents a chair.", "evidence": ["January is empty."]}]))
     (folder / "reddit").mkdir()
     (folder / "reddit" / "actions.jsonl").write_text(json.dumps({
         "round": 1, "timestamp": "1", "agent_id": 0, "agent_name": "Anna Nowak",
@@ -57,7 +57,7 @@ def test_one_file_holds_everything_needed_to_check_a_report(simulation_id):
     assert response.status_code == 200
     assert f"{simulation_id}.md" in response.headers["Content-Disposition"]
     for part in ("How do salons react?", "The price rises to 49.", "# The report",
-                 '[P1] Anna Nowak', '"Too much."', "Rents a chair.", "opposing", "Never."):
+                 '[P1] Anna Nowak', '"Too much."', "Rents a chair.", "January is empty.", "opposing", "Never."):
         assert part in text
     assert text.count("Would you pay?") == 1  # one question, many answers
 

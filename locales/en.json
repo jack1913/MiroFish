@@ -63,7 +63,10 @@
     "nextTalk": "Conversation",
     "nextTalkText": "Ask any of the people, or the author of the report.",
     "duration": "A dozen or so people and a few rounds take about 10 minutes. About 60 people and 40 rounds take about 45 minutes.",
-    "limits": "This is a rehearsal, not market research. It shows objections and arguments, but cannot tell how many people will buy."
+    "limits": "This is a rehearsal, not market research. It shows objections and arguments, but cannot tell how many people will buy.",
+    "evidenceTitle": "Optional: what real customers said",
+    "evidenceHint": "Paste excerpts from interviews, reviews or complaints, with an empty line between them. MiroFish gives each one to the person it fits best, so that this person invents less. Leave out names and contact details.",
+    "evidenceExample": "I rent one chair, and in January I barely cover the rent.\n\nThe app lost my bookings once. Since then I keep a paper copy."
   },
   "main": {
     "stepNames": ["Document", "People", "Discussion", "Report", "Conversation"],
@@ -162,7 +165,9 @@
     "castSimilar": "{first} and {second} are described in almost the same way.",
     "castGeneric": "{name} has almost no description, so the reactions will be general.",
     "castText": "Such people add cost but few new reactions. You can leave them out in their details below.",
-    "knows": "Knows from the start: {names}"
+    "knows": "Knows from the start: {names}",
+    "evidence": "Based on real words: {text}",
+    "unusedEvidence": "Excerpts from real customers that fit nobody here: {count}."
   },
   "compare": {
     "title": "Compared versions",
@@ -197,6 +202,20 @@
     "everyone": "Everyone",
     "stance": "Attitude at the start",
     "type": "Kind of account"
+  },
+  "known": {
+    "title": "Test the simulation on a known result",
+    "text": "For an event that has already happened: write the document as if you did not know the ending, run the discussion, then list here what really happened. This shows how much the simulation would have told you, compared with one plain AI answer.",
+    "outcomes": "What really happened, one thing per line",
+    "example": "Small salons went back to paper calendars\nMost complaints were about the short notice",
+    "check": "Compare",
+    "checking": "Comparing…",
+    "summary": "Of {total} things that happened, the simulation raised {found} and one plain AI answer raised {baseline}.",
+    "happened": "What happened",
+    "simulation": "In the simulation",
+    "plainAnswer": "In one plain AI answer",
+    "notHappened": "Objections from the simulation that are not on your list:",
+    "caution": "The model may remember a well-known event, which makes both results look better than they are. One case proves little; repeat this with several."
   },
   "usage": {
     "title": "Language model use",
@@ -358,6 +377,8 @@
     "planTokenLimit": "The token limit must be a whole number above zero.",
     "simulationInterrupted": "MiroFish was closed during this discussion.",
     "nothingToResume": "There is no finished round to continue from. Start the discussion again.",
+    "evidenceTooLong": "Give at most {count} excerpts of up to {chars} characters each, separated by an empty line.",
+    "knownResultLines": "Write 1 to {max} things that really happened, one per line.",
     "themesNothingSaid": "Nobody has said anything yet. Run the discussion first.",
     "projectInUse": "A simulation or report of this project is still being worked on. Wait until it finishes and try again.",
     "projectNotFound": "Project not found: {id}",

@@ -63,7 +63,10 @@
     "nextTalk": "Rozmowa",
     "nextTalkText": "Dopytasz dowolną postać albo autora raportu.",
     "duration": "Kilkanaście postaci i kilka rund to ok. 10 minut. Około 60 postaci i 40 rund to ok. 45 minut.",
-    "limits": "To próba generalna, nie badanie rynku. Pokazuje obiekcje i argumenty, ale nie powie, ilu ludzi kupi."
+    "limits": "To próba generalna, nie badanie rynku. Pokazuje obiekcje i argumenty, ale nie powie, ilu ludzi kupi.",
+    "evidenceTitle": "Opcjonalnie: co powiedzieli prawdziwi klienci",
+    "evidenceHint": "Wklej fragmenty rozmów, opinii lub reklamacji, oddzielone pustą linią. MiroFish przypisze każdy do osoby, do której najlepiej pasuje, dzięki czemu mniej o niej zmyśli. Usuń nazwiska i dane kontaktowe.",
+    "evidenceExample": "Wynajmuję jedno stanowisko i w styczniu ledwo starcza mi na czynsz.\n\nAplikacja raz zgubiła mi rezerwacje. Od tamtej pory mam kopię na papierze."
   },
   "main": {
     "stepNames": ["Dokument", "Postacie", "Dyskusja", "Raport", "Rozmowa"],
@@ -162,7 +165,9 @@
     "castSimilar": "{first} i {second} mają prawie taki sam opis.",
     "castGeneric": "{name} ma bardzo krótki opis, więc reakcje będą ogólnikowe.",
     "castText": "Takie osoby zwiększają koszt, a wnoszą mało nowych reakcji. Możesz je pominąć w ich szczegółach poniżej.",
-    "knows": "Od początku zna: {names}"
+    "knows": "Od początku zna: {names}",
+    "evidence": "Na podstawie prawdziwych słów: {text}",
+    "unusedEvidence": "Fragmenty wypowiedzi prawdziwych klientów, które do nikogo tu nie pasują: {count}."
   },
   "compare": {
     "title": "Porównanie wersji",
@@ -197,6 +202,20 @@
     "everyone": "Wszyscy",
     "stance": "Nastawienie na początku",
     "type": "Rodzaj konta"
+  },
+  "known": {
+    "title": "Sprawdź symulację na znanym wyniku",
+    "text": "Dla zdarzenia, które już się wydarzyło: napisz dokument tak, jakby zakończenie nie było znane, przeprowadź dyskusję, a potem wypisz tu, co naprawdę się stało. Zobaczysz, ile powiedziałaby Ci symulacja w porównaniu z jedną zwykłą odpowiedzią AI.",
+    "outcomes": "Co naprawdę się wydarzyło, każda rzecz w osobnej linii",
+    "example": "Małe salony wróciły do papierowych kalendarzy\nNajwięcej skarg dotyczyło krótkiego terminu",
+    "check": "Porównaj",
+    "checking": "Porównuję…",
+    "summary": "Z {total} rzeczy, które się wydarzyły, symulacja wskazała {found}, a jedna zwykła odpowiedź AI {baseline}.",
+    "happened": "Co się wydarzyło",
+    "simulation": "W symulacji",
+    "plainAnswer": "W jednej zwykłej odpowiedzi AI",
+    "notHappened": "Obiekcje z symulacji, których nie ma na Twojej liście:",
+    "caution": "Model może pamiętać znane zdarzenie, przez co oba wyniki wyglądają lepiej, niż powinny. Jeden przypadek niewiele dowodzi; powtórz test na kilku."
   },
   "usage": {
     "title": "Zużycie modelu językowego",
@@ -358,6 +377,8 @@
     "planTokenLimit": "Limit tokenów musi być liczbą całkowitą większą od zera.",
     "simulationInterrupted": "MiroFish został zamknięty w trakcie tej dyskusji.",
     "nothingToResume": "Nie ma ukończonej rundy, od której można kontynuować. Rozpocznij dyskusję od nowa.",
+    "evidenceTooLong": "Podaj najwyżej {count} fragmentów, każdy do {chars} znaków, oddzielonych pustą linią.",
+    "knownResultLines": "Wpisz od 1 do {max} rzeczy, które naprawdę się wydarzyły, każdą w osobnej linii.",
     "themesNothingSaid": "Nikt się jeszcze nie wypowiedział. Najpierw przeprowadź dyskusję.",
     "projectInUse": "Trwa praca nad symulacją lub raportem tego projektu. Poczekaj, aż się skończy, i spróbuj ponownie.",
     "projectNotFound": "Nie znaleziono projektu: {id}",

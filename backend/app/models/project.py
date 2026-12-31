@@ -46,6 +46,7 @@ class Project:
     
     # 配置
     simulation_requirement: Optional[str] = None
+    evidence: List[str] = field(default_factory=list)  # 真实客户说过的话，每段一条
     chunk_size: int = 500
     chunk_overlap: int = 50
     
@@ -67,6 +68,7 @@ class Project:
             "graph_id": self.graph_id,
             "graph_build_task_id": self.graph_build_task_id,
             "simulation_requirement": self.simulation_requirement,
+            "evidence": self.evidence,
             "chunk_size": self.chunk_size,
             "chunk_overlap": self.chunk_overlap,
             "error": self.error
@@ -92,6 +94,7 @@ class Project:
             graph_id=data.get('graph_id'),
             graph_build_task_id=data.get('graph_build_task_id'),
             simulation_requirement=data.get('simulation_requirement'),
+            evidence=data.get('evidence', []),
             chunk_size=data.get('chunk_size', 500),
             chunk_overlap=data.get('chunk_overlap', 50),
             error=data.get('error')

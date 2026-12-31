@@ -63,7 +63,10 @@
     "nextTalk": "对话",
     "nextTalkText": "向任意人物或报告作者提问。",
     "duration": "十几个人物、几轮讨论约需 10 分钟；约 60 个人物、40 轮约需 45 分钟。",
-    "limits": "这是一次预演，不是市场调研。它能展示反对意见和论点，但无法告诉你会有多少人购买。"
+    "limits": "这是一次预演，不是市场调研。它能展示反对意见和论点，但无法告诉你会有多少人购买。",
+    "evidenceTitle": "可选：真实客户说过的话",
+    "evidenceHint": "粘贴访谈、评价或投诉的片段，每段之间空一行。MiroFish 会把每段交给最合适的人物，减少虚构。请去掉姓名和联系方式。",
+    "evidenceExample": "我只租了一个工位，一月份勉强付得起租金。\n\n有一次应用弄丢了我的预约，从那以后我都留一份纸质记录。"
   },
   "main": {
     "stepNames": ["文档", "人物", "讨论", "报告", "对话"],
@@ -162,7 +165,9 @@
     "castSimilar": "{first} 和 {second} 的描述几乎相同。",
     "castGeneric": "{name} 几乎没有描述，因此反应会很空泛。",
     "castText": "这样的人物会增加费用，却很少带来新的反应。可以在下方的详情中排除他们。",
-    "knows": "一开始就认识：{names}"
+    "knows": "一开始就认识：{names}",
+    "evidence": "依据真实的话：{text}",
+    "unusedEvidence": "没有合适人物的真实客户片段：{count} 段。"
   },
   "compare": {
     "title": "版本比较",
@@ -197,6 +202,20 @@
     "everyone": "所有人",
     "stance": "初始态度",
     "type": "账号类型"
+  },
+  "known": {
+    "title": "用已知结果检验模拟",
+    "text": "用于已经发生的事件：写文档时假装不知道结局，进行讨论，然后在这里列出真实发生的事。这样可以看出与一次普通的 AI 回答相比，模拟能告诉你多少。",
+    "outcomes": "真实发生的事，每行一件",
+    "example": "小型沙龙重新使用纸质日历\n大多数投诉针对通知时间太短",
+    "check": "比较",
+    "checking": "正在比较……",
+    "summary": "在 {total} 件真实发生的事中，模拟提到了 {found} 件，一次普通的 AI 回答提到了 {baseline} 件。",
+    "happened": "真实发生的事",
+    "simulation": "模拟中",
+    "plainAnswer": "普通 AI 回答中",
+    "notHappened": "模拟中提出、但不在列表中的反对意见：",
+    "caution": "模型可能记得著名的事件，使两种结果都显得更好。单个案例说明不了什么，请用多个案例重复检验。"
   },
   "usage": {
     "title": "语言模型用量",
@@ -358,6 +377,8 @@
     "planTokenLimit": "token 上限必须是大于零的整数。",
     "simulationInterrupted": "讨论进行时 MiroFish 被关闭了。",
     "nothingToResume": "没有可以继续的已完成轮次。请重新开始讨论。",
+    "evidenceTooLong": "最多 {count} 段，每段不超过 {chars} 个字符，段落之间空一行。",
+    "knownResultLines": "请写出 1 到 {max} 件真实发生的事，每行一件。",
     "themesNothingSaid": "还没有人发言。请先进行讨论。",
     "projectInUse": "该项目的模拟或报告仍在处理中。请等待完成后重试。",
     "projectNotFound": "项目不存在: {id}",

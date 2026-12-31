@@ -216,6 +216,15 @@ export const checkCast = (simulationId, excluded) => {
   return service.get(`/api/simulation/${simulationId}/cast-check`, { params: { excluded: excluded.join(',') } })
 }
 
+/** 用已知结果检验模拟（POST 调用语言模型） */
+export const getKnownResult = (simulationId) => {
+  return service.get(`/api/simulation/${simulationId}/known-result`)
+}
+
+export const checkKnownResult = (simulationId, outcomes) => {
+  return service.post(`/api/simulation/${simulationId}/known-result`, { outcomes })
+}
+
 /** 每一步使用的 token */
 export const getTokenUsage = (simulationId) => {
   return service.get(`/api/simulation/${simulationId}/usage`)

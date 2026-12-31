@@ -182,6 +182,9 @@ class SimulationParameters:
     # 文档中有关系的账号: {"accounts": [0, 3], "fact": "..."}，讨论开始时互相关注
     relationships: List[Dict[str, Any]] = field(default_factory=list)
     
+    # 没有合适人物的真实客户段落数量
+    unused_evidence: int = 0
+    
     # LLM配置
     llm_model: str = ""
     llm_base_url: str = ""
@@ -202,6 +205,7 @@ class SimulationParameters:
             "agent_configs": [asdict(a) for a in self.agent_configs],
             "event_config": asdict(self.event_config),
             "relationships": self.relationships,
+            "unused_evidence": self.unused_evidence,
             "twitter_config": asdict(self.twitter_config) if self.twitter_config else None,
             "reddit_config": asdict(self.reddit_config) if self.reddit_config else None,
             "llm_model": self.llm_model,

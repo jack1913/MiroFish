@@ -11,6 +11,7 @@ from flask import request, jsonify
 
 from . import graph_bp
 from ..config import Config
+from ..services.evidence import split_excerpts
 from ..services.ontology_generator import OntologyGenerator
 from ..services.graph_builder import GraphBuilderService
 from ..services.text_processor import TextProcessor
@@ -357,6 +358,11 @@ def generate_ontology():
                 "error": t('api.requireSimulationRequirement')
             }), 400
         
+        try:
+            evidence = split_excerpts(request.form.get('evidence', ''))
+        except ValueError as error:
+            return jsonify({"success": False, "error": str(error)}), 400
+        
         # 获取上传的文件
         uploaded_files = request.files.getlist('files')
         if not uploaded_files or all(not f.filename for f in uploaded_files):
@@ -368,6 +374,7 @@ def generate_ontology():
         # 创建项目
         project = ProjectManager.create_project(name=project_name)
         project.simulation_requirement = simulation_requirement
+        project.evidence = evidence
         logger.info(f"创建项目: {project.project_id}")
         
         # 保存文件并提取文本

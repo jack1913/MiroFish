@@ -94,7 +94,7 @@ def _themes_path(root: str) -> str:
     return os.path.join(SimulationManager.SIMULATION_DATA_DIR, root, "objection_themes.json")
 
 
-def _reactions(simulation_id: str) -> List[Statement]:
+def reactions(simulation_id: str) -> List[Statement]:
     """讨论中的发言，不包括用户自己写的开场帖子和事件"""
     config = SimulationManager().get_simulation_config(simulation_id) or {}
     events = config.get("event_config", {})
@@ -120,7 +120,7 @@ def _numbered(texts: List[str]) -> str:
     )
 
 
-def _find_themes(llm: LLMClient, texts: List[str], prompt: str = THEMES_PROMPT, **values: str) -> List[str]:
+def find_themes(llm: LLMClient, texts: List[str], prompt: str = THEMES_PROMPT, **values: str) -> List[str]:
     found = llm.chat_json(messages=[{"role": "user", "content": prompt.format(
         max=MAX_THEMES, language=get_language_instruction(),
         statements=_numbered(texts[:THEME_SAMPLE]), **values,
@@ -147,7 +147,7 @@ def _sort_batch(llm: LLMClient, labels: List[str], batch: List[str], prompt: str
     return result
 
 
-def _sort(
+def sort_texts(
     llm: LLMClient, labels: List[str], statements: List[str], prompt: str = SORT_PROMPT
 ) -> Dict[int, List[int]]:
     """发言在列表中的位置 -> 主题；漏掉的发言会再问一次"""
@@ -183,7 +183,7 @@ def count_themes(simulation_id: str, llm: Optional[LLMClient] = None) -> Dict[st
         ValueError: 还没有可以统计的发言
     """
     root, versions = find_versions(simulation_id)
-    said = {version.simulation_id: _reactions(version.simulation_id) for version in versions}
+    said = {version.simulation_id: reactions(version.simulation_id) for version in versions}
     said = {version: statements for version, statements in said.items() if statements}
     if not said:
         raise ValueError(t("api.themesNothingSaid"))
@@ -193,8 +193,8 @@ def count_themes(simulation_id: str, llm: Optional[LLMClient] = None) -> Dict[st
     statements = [statement.text for _, statement in mixed]
     with count_tokens(os.path.join(SimulationManager.SIMULATION_DATA_DIR, root), "comparison"):
         llm = llm or LLMClient()
-        labels = _find_themes(llm, statements)
-        themes_of = _sort(llm, labels, statements) if labels else {}
+        labels = find_themes(llm, statements)
+        themes_of = sort_texts(llm, labels, statements) if labels else {}
 
     themes = []
     for index, label in enumerate(labels):
@@ -228,8 +228,8 @@ def group_texts(question: str, texts: Dict[int, str], llm: Optional[LLMClient] =
     if not answers:
         return {"themes": [], "unsorted": 0}
     llm = llm or LLMClient()
-    labels = _find_themes(llm, answers, ANSWERS_PROMPT, question=question)
-    themes_of = _sort(llm, labels, answers, SORT_ANSWERS_PROMPT) if labels else {}
+    labels = find_themes(llm, answers, ANSWERS_PROMPT, question=question)
+    themes_of = sort_texts(llm, labels, answers, SORT_ANSWERS_PROMPT) if labels else {}
     return {
         "themes": [
             {"label": label, "agent_ids": [agent_ids[i] for i in sorted(themes_of) if index in themes_of[i]]}
@@ -250,6 +250,6 @@ def read_themes(simulation_id: str) -> Optional[Dict[str, Any]]:
         return None
     with open(_themes_path(root), encoding="utf-8") as f:
         result = json.load(f)
-    said = {version.simulation_id: _reactions(version.simulation_id) for version in versions}
+    said = {version.simulation_id: reactions(version.simulation_id) for version in versions}
     current = _signature({version: statements for version, statements in said.items() if statements})
     return _public(result, outdated=current != result["signature"])

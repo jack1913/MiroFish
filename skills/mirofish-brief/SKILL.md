@@ -148,7 +148,9 @@ Deliver:
 3. In a code block, one neutral question to ask everyone before and after the discussion, with two to four possible answers, one per line. Name what people would do, such as "Stay and pay", "Ask for a discount", "Leave". MiroFish adds "I don't know" itself. Then two or three open questions for after the discussion, without a hint of the expected answer.
 4. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
-Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, leave those people out, and set the number of rounds from the table. On the same page they can put one question to everyone before and after the discussion, and publish an event in a chosen round, such as a rival's offer. More accounts and rounds take longer and cost more.
+If the user has real words from customers, such as interview notes, reviews or complaints, give them as a separate code block, one excerpt per paragraph with an empty line between them, without names. The user pastes it on the start page under **Optional: what real customers said**, and MiroFish bases one person on each excerpt. Keep these excerpts out of the document, and never write or improve an excerpt yourself.
+
+Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people for anyone who does not belong or contradicts the document, leave those people out, and set the number of rounds from the table. On the same page they can put one question to everyone before and after the discussion, and publish an event in a chosen round, such as a rival's offer. The page shows the expected token use. To spend less, choose fewer rounds, leave out the people MiroFish marks as almost identical, or switch off adding the discussion to the knowledge graph. A token limit stops the discussion early; it can be continued later, also after an interruption.
 
 ## Comparing variants
 
@@ -161,6 +163,16 @@ Tell the user the limits before they pay for the runs:
 - Decide before the runs what would count as a difference, for example "the same objection in every run of A and in none of B". Compare which objections appear and who raises them, not how many.
 - After the runs, **Count the objections** on the comparison page sorts the posts of all versions by theme and shows how many people raised each one. A model does the sorting, so read the posts behind a number before using it.
 - **Language model use**, at the bottom of each page, shows the tokens of every step. A copy with the same people and rounds will use about as many again, so check it before planning several runs.
+
+## Testing MiroFish on a known result
+
+If the user doubts whether a simulation is worth anything, or wants to know how far to trust it, suggest a launch, price change or announcement that has already happened and whose reactions they know.
+
+1. Write the document and the prompt as they could have been written **the day before** the event. No later facts, no hints, no "surprisingly".
+2. Separately, list 5 to 15 things that really happened, one per line, each with its reason: "Small salons left because the price rose in their weakest month". Use sources or the user's own knowledge, not your guess. Write this list before the simulation runs.
+3. After the report, the user pastes the list under **Test the simulation on a known result**. MiroFish shows which of these came up in the discussion, which one plain AI answer also named, and which objections never happened.
+
+Prefer an event that was not widely reported: the model may remember a famous one. The simulation is worth its cost only if it finds things that the plain answer misses, in several cases.
 
 ## Reading the result
 

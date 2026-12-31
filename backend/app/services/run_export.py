@@ -20,7 +20,10 @@ def _cast(manager: SimulationManager, simulation_id: str) -> List[str]:
     lines = []
     for agent in config.get("agent_configs", []):
         index = agent["agent_id"]
-        persona = profiles[index].get("persona", "") if index < len(profiles) else ""
+        profile = profiles[index] if index < len(profiles) else {}
+        persona = profile.get("persona", "")
+        if profile.get("evidence"):
+            persona += "\n\nBased on these real words: " + " / ".join(profile["evidence"])
         lines.append(
             f"### {agent['entity_name']}\n\n"
             f"Type: {agent.get('entity_type')}. Attitude at the start: {agent.get('stance') or 'unknown'}.\n\n"

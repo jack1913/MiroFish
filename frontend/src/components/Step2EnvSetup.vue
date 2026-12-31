@@ -43,6 +43,9 @@
           </ul>
           {{ $t('plan.castText') }}
         </div>
+        <p v-if="simulationConfig?.unused_evidence" class="wf-muted">
+          {{ $t('plan.unusedEvidence', { count: simulationConfig.unused_evidence }) }}
+        </p>
         <ul class="people">
           <li v-for="person in visiblePeople" :key="person.id">
             <details>
@@ -57,6 +60,9 @@
                   {{ $t('step2.interests', { topics: person.interested_topics.join(', ') }) }}
                 </p>
                 <p v-if="person.knows.length" class="wf-muted">{{ $t('plan.knows', { names: person.knows.join(', ') }) }}</p>
+                <p v-if="person.evidence?.length" class="wf-muted">
+                  {{ $t('plan.evidence', { text: person.evidence.join(' / ') }) }}
+                </p>
                 <p class="wf-muted persona">{{ person.persona }}</p>
                 <button v-if="ready" type="button" class="wf-link" @click="toggleExcluded(person.id)">
                   {{ person.excluded ? $t('plan.include') : $t('plan.exclude') }}
