@@ -1,3 +1,5 @@
+import { fishSvg } from './fish'
+
 /**
  * 将模型生成的 Markdown 转换为 HTML。
  * 文本来自模型和用户文档，因此先转义，再只生成下面列出的标签。
@@ -8,14 +10,27 @@ const escapeHtml = (text) => text
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
 
-// 当前这次转换中可以打开的编号
+// 当前这次转换中可以打开的编号，以及发言者的态度
 let linkable = {}
+let stanceOf = {}
 
-/** [P1, I2] 中有原文的编号变为按钮，点击由 SourceDialog 处理 */
-const linkSources = (html) => html.replace(/\[((?:[PI]\d+(?:, )?)+)\]/g, (group, numbers) =>
-  `[${numbers.replace(/[PI]\d+/g, number => linkable[number]
-    ? `<button type="button" class="wf-link" data-source="${number}">${number}</button>`
-    : number)}]`)
+/** [P1, I2] 中有原文的编号变为按钮，点击由 SourceNote 处理；编号与前面的词之间不换行 */
+const linkSources = (html) => html.replace(/(\s*)\[((?:[PI]\d+(?:, )?)+)\]/g, (group, space, numbers) => {
+  const found = numbers.split(', ').filter(Boolean)
+  if (!found.some(number => linkable[number])) return group
+  return (space && '&nbsp;') + found.map(number => linkable[number]
+    ? `<button type="button" class="src" data-source="${number}" aria-expanded="false">${number}</button>`
+    : number).join(' ')
+})
+
+/** 引文：最后一行以破折号开头时是出处；知道是谁说的就在前面画鱼 */
+const renderQuote = (lines) => {
+  const from = lines.length > 1 && /^[—–-]\s*/.test(lines.at(-1)) ? lines.at(-1) : null
+  const text = (from ? lines.slice(0, -1) : lines).filter(line => line.trim()).map(inline).join('<br>')
+  const author = linkable[(from || '').match(/\[([PI]\d+)/)?.[1]]?.author
+  if (!author) return `<blockquote>${text}${from ? `<footer>${inline(from.replace(/^[—–-]\s*/, ''))}</footer>` : ''}</blockquote>`
+  return `<blockquote class="spoken">${fishSvg(stanceOf[author])}<p>${text}</p><footer>${inline(from.replace(/^[—–-]\s*/, ''))}</footer></blockquote>`
+}
 
 const inline = (text) => linkSources(escapeHtml(text)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -45,20 +60,24 @@ const renderTable = (lines) => {
     .filter((line, index) => index !== 1 || !/^[\s|:-]+$/.test(line))
     .map(line => line.split(/(?<!\\)\|/).map(cell => inline(cell.trim().replace(/\\\|/g, '|'))))
   const row = (cells, tag) => `<tr>${cells.map(cell => `<${tag}>${cell}</${tag}>`).join('')}</tr>`
-  return `<table><thead>${row(rows[0], 'th')}</thead><tbody>${rows.slice(1).map(cells => row(cells, 'td')).join('')}</tbody></table>`
+  return `<div class="scroll"><table><thead>${row(rows[0], 'th')}</thead><tbody>${rows.slice(1).map(cells => row(cells, 'td')).join('')}</tbody></table></div>`
 }
 
-/** headingOffset: "## x" 变为 <h{2 + offset}>；sources: 编号 -> 发言 */
-export const renderMarkdown = (content, { headingOffset = 1, sources = {} } = {}) => {
+/** headingOffset: "## x" 变为 <h{2 + offset}>；sources: 编号 -> 发言；stances: 名称 -> 态度 */
+export const renderMarkdown = (content, { headingOffset = 1, sources = {}, stances = {} } = {}) => {
   linkable = sources
+  stanceOf = stances
   const html = []
   let block = null
 
   const flush = () => {
     if (!block) return
     const { type, lines, start } = block
-    if (type === 'text') html.push(`<p>${lines.map(inline).join('<br>')}</p>`)
-    if (type === 'quote') html.push(`<blockquote>${lines.map(inline).join('<br>')}</blockquote>`)
+    // 模型常把单独一行粗体当作小标题
+    const title = type === 'text' && lines.length === 1 && lines[0].match(/^\*\*([^*]+?):?\*\*$/)
+    if (title) html.push(`<h6>${inline(title[1])}</h6>`)
+    else if (type === 'text') html.push(`<p>${lines.map(inline).join('<br>')}</p>`)
+    if (type === 'quote') html.push(renderQuote(lines))
     if (type === 'table') html.push(renderTable(lines))
     if (type === 'ul') html.push(`<ul>${lines.map(line => `<li>${inline(line)}</li>`).join('')}</ul>`)
     if (type === 'ol') html.push(`<ol start="${start}">${lines.map(line => `<li>${inline(line)}</li>`).join('')}</ol>`)

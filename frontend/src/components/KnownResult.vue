@@ -1,17 +1,17 @@
 <template>
-  <details class="known-result">
+  <details :open="Boolean(result)">
     <summary>{{ $t('known.title') }}</summary>
-    <p class="wf-muted">{{ $t('known.text') }}</p>
+    <p class="note">{{ $t('known.text') }}</p>
     <form @submit.prevent="check">
       <label class="field">
         <span>{{ $t('known.outcomes') }}</span>
         <textarea v-model="outcomes" rows="6" :placeholder="$t('known.example')"></textarea>
       </label>
-      <button type="submit" class="wf-button" :disabled="checking || !outcomes.trim()">
+      <div class="action"><button type="submit" class="go" :disabled="checking || !outcomes.trim()">
         {{ $t(checking ? 'known.checking' : 'known.check') }}
-      </button>
+      </button></div>
     </form>
-    <p v-if="error" class="wf-problem" role="alert">{{ error }}</p>
+    <ProblemNote v-if="error" :title="$t('known.failed')">{{ error }}</ProblemNote>
 
     <template v-if="result">
       <p><strong>{{ $t('known.summary', {
@@ -51,8 +51,8 @@
           <li v-for="label in result.not_happened" :key="label">{{ label }}</li>
         </ul>
       </template>
-      <p v-if="result.unsorted" class="wf-muted">{{ $t('compare.themesUnsorted', { count: result.unsorted }) }}</p>
-      <p class="wf-muted">{{ $t('known.caution') }}</p>
+      <p v-if="result.unsorted" class="note">{{ $t('compare.themesUnsorted', { count: result.unsorted }) }}</p>
+      <p class="note">{{ $t('known.caution') }}</p>
     </template>
   </details>
 </template>
@@ -60,6 +60,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import { checkKnownResult, getKnownResult } from '../api/simulation'
+import ProblemNote from './ProblemNote.vue'
 
 const props = defineProps({ simulationId: { type: String, required: true } })
 
@@ -93,43 +94,33 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.known-result {
-  margin-top: 40px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
 summary {
   width: fit-content;
+  color: var(--fish);
+  text-decoration: underline;
+  text-underline-offset: 4px;
   cursor: pointer;
 }
 
 p,
-form,
 ul {
   margin-top: 12px;
 }
 
 ul {
   padding-left: 1.3em;
-}
-
-.scroll {
-  overflow-x: auto;
-  margin-top: 12px;
+  list-style: disc;
 }
 
 table {
-  width: 100%;
   min-width: 520px;
-  border-collapse: collapse;
 }
 
 th,
 td {
   width: 33%;
-  padding: 9px 12px 9px 0;
-  border-bottom: 1px solid var(--line);
+  padding-right: 16px;
+  color: inherit;
   text-align: left;
   vertical-align: top;
 }

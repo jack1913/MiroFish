@@ -1,6 +1,6 @@
 <template>
   <label v-if="groups.length > 1" class="group">
-    {{ $t('groups.label') }}
+    <span>{{ label || $t('groups.label') }}</span>
     <select v-model="group">
       <option value="">{{ $t('groups.everyone') }}</option>
       <optgroup v-for="kind in ['stance', 'type']" :key="kind" :label="$t(`groups.${kind}`)">
@@ -17,26 +17,24 @@ import { computed } from 'vue'
 import { groupsOf, typeLabel } from '../utils/groups'
 
 const group = defineModel({ type: String, required: true })
-const props = defineProps({ people: { type: Array, required: true } })
+const props = defineProps({
+  people: { type: Array, required: true },
+  label: String
+})
 const groups = computed(() => groupsOf(props.people))
 </script>
 
-<style scoped>
+<style>
 .group {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin: 14px 0;
+  gap: 8px 14px;
+  margin-top: var(--s4);
 }
 
-select {
+.group select {
+  width: auto;
   max-width: 100%;
-  padding: 8px 12px;
-  border: 2px solid #8C8C8C;
-  border-radius: 0;
-  background: #FFF;
-  color: inherit;
-  font: inherit;
 }
 </style>

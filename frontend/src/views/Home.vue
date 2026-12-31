@@ -1,151 +1,97 @@
 <template>
-  <div class="home">
-    <header class="topbar">
-      <span class="brand">MIROFISH</span>
-      <div class="topbar-links">
-        <LanguageSwitcher />
-        <a href="https://github.com/666ghj/MiroFish" target="_blank" rel="noopener">GitHub</a>
-      </div>
-    </header>
+  <header class="top">
+    <BrandLink />
+    <a href="https://github.com/666ghj/MiroFish" target="_blank" rel="noopener">GitHub</a>
+    <DropMenu :label="language"><LanguageOptions /></DropMenu>
+  </header>
 
-    <main class="page">
-      <section class="intro">
-        <div>
-          <h1>{{ $t('home.title') }}</h1>
-          <p>{{ $t('home.lead') }}</p>
-        </div>
-        <img src="../assets/logo/MiroFish_logo_left.jpeg" alt="" />
-      </section>
+  <main class="page home">
+    <section class="you">
+      <h1>{{ $t('home.title') }}</h1>
+      <p class="lead">{{ $t('home.lead') }}</p>
 
-      <div class="workspace">
-        <form class="steps" novalidate @submit.prevent="startSimulation">
-          <!-- 1. 准备文档 -->
-          <section class="step">
-            <span class="step-number" aria-hidden="true">1</span>
-            <div class="step-body">
-              <h2>{{ $t('home.prepareTitle') }} <small>{{ $t('home.prepareOptional') }}</small></h2>
-              <p>{{ $t('home.prepareText') }}</p>
-              <a class="button-secondary" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a>
-              <details>
-                <summary>{{ $t('home.skillHowTo') }}</summary>
-                <ul>
-                  <li>{{ $t('home.skillDesktop') }}</li>
-                  <li>
-                    {{ $t('home.skillBrowser') }}
-                    <a :href="`${skillUrl}.zip`" download>{{ $t('home.skillZip') }}</a>
-                  </li>
-                  <li>{{ $t('home.skillUse') }}</li>
-                </ul>
-              </details>
-            </div>
-          </section>
+      <form novalidate @submit.prevent="startSimulation">
+        <ul v-if="files.length > 0" class="files">
+          <li v-for="(file, index) in files" :key="index">
+            <span>{{ file.name }}</span>
+            <button type="button" class="link" :aria-label="$t('home.removeFile', { name: file.name })" @click="files.splice(index, 1)">{{ $t('home.remove') }}</button>
+          </li>
+        </ul>
+        <label
+          class="drop"
+          :class="{ active: isDragOver, compact: files.length > 0, missing: showMissing && files.length === 0 }"
+          @dragover.prevent="isDragOver = true"
+          @dragleave.prevent="isDragOver = false"
+          @drop.prevent="handleDrop"
+        >
+          <input
+            ref="fileInput"
+            class="hidden-label"
+            type="file"
+            multiple
+            accept=".pdf,.md,.txt"
+            :aria-invalid="showMissing && files.length === 0"
+            @change="handleFileSelect"
+          />
+          <b>{{ $t(files.length > 0 ? 'home.addMoreFiles' : 'home.dropFiles') }}</b>
+          <span v-if="files.length === 0" class="note">{{ $t('home.fileFormats') }}</span>
+        </label>
+        <p v-if="rejectedFiles.length > 0" class="against under" role="alert">{{ $t('home.rejectedFiles', { names: rejectedFiles.join(', ') }) }}</p>
+        <p v-else-if="showMissing && files.length === 0" class="against under" role="alert">{{ $t('home.missingFile') }}</p>
+        <p class="under"><button type="button" class="link" @click="skillDialog.showModal()">{{ $t('home.noDocument') }}</button></p>
 
-          <!-- 2. 上传文档 -->
-          <section class="step" :class="{ done: files.length > 0 }">
-            <span class="step-number" aria-hidden="true">{{ files.length > 0 ? '✓' : '2' }}</span>
-            <div class="step-body">
-              <h2 id="files-title">{{ $t('home.filesTitle') }}</h2>
+        <label class="field question">
+          <span>{{ $t('home.questionTitle') }}</span>
+          <textarea ref="questionInput" v-model="question" rows="4" :aria-invalid="showMissing && !question.trim()" :placeholder="$t('home.questionExample')"></textarea>
+        </label>
+        <p v-if="showMissing && !question.trim()" class="against under" role="alert">{{ $t('home.missingQuestion') }}</p>
 
-              <ul v-if="files.length > 0" class="files">
-                <li v-for="(file, index) in files" :key="index">
-                  <span>{{ file.name }}</span>
-                  <button
-                    type="button"
-                    :aria-label="$t('home.removeFile', { name: file.name })"
-                    @click="files.splice(index, 1)"
-                  >×</button>
-                </li>
-              </ul>
+        <p v-if="!addingEvidence" class="under"><button type="button" class="link" @click="addingEvidence = true">{{ $t('home.addQuotes') }}</button></p>
+        <template v-else>
+          <label class="field">
+            <span>{{ $t('home.evidenceTitle') }}</span>
+            <textarea v-model="evidence" rows="6" aria-describedby="evidence-hint" :placeholder="$t('home.evidenceExample')"></textarea>
+          </label>
+          <p id="evidence-hint" class="note under">{{ $t('home.evidenceHint') }}</p>
+        </template>
 
-              <label
-                class="dropzone"
-                :class="{ active: isDragOver, compact: files.length > 0, missing: showMissing && files.length === 0 }"
-                @dragover.prevent="isDragOver = true"
-                @dragleave.prevent="isDragOver = false"
-                @drop.prevent="handleDrop"
-              >
-                <input
-                  ref="fileInput"
-                  type="file"
-                  multiple
-                  accept=".pdf,.md,.txt"
-                  aria-labelledby="files-title"
-                  :aria-invalid="showMissing && files.length === 0"
-                  @change="handleFileSelect"
-                />
-                <strong>{{ files.length > 0 ? $t('home.addMoreFiles') : $t('home.dropFiles') }}</strong>
-                <span v-if="files.length === 0">{{ $t('home.fileFormats') }}</span>
-              </label>
-              <p v-if="rejectedFiles.length > 0" class="problem" role="alert">
-                {{ $t('home.rejectedFiles', { names: rejectedFiles.join(', ') }) }}
-              </p>
-              <p v-else-if="showMissing && files.length === 0" class="problem" role="alert">
-                {{ $t('home.missingFile') }}
-              </p>
-            </div>
-          </section>
+        <div class="action"><button type="submit" class="go">{{ $t('home.start') }}</button></div>
+        <p class="note limits">{{ $t('home.limits') }}</p>
+      </form>
+    </section>
 
-          <!-- 3. 模拟需求 -->
-          <section class="step" :class="{ done: question.trim() }">
-            <span class="step-number" aria-hidden="true">{{ question.trim() ? '✓' : '3' }}</span>
-            <div class="step-body">
-              <h2><label for="question">{{ $t('home.questionTitle') }}</label></h2>
-              <p id="question-hint">{{ $t('home.questionHint') }}</p>
-              <textarea
-                id="question"
-                ref="questionInput"
-                v-model="question"
-                rows="4"
-                aria-describedby="question-hint"
-                :aria-invalid="showMissing && !question.trim()"
-                :class="{ missing: showMissing && !question.trim() }"
-                :placeholder="$t('home.questionExample')"
-              ></textarea>
-              <p v-if="showMissing && !question.trim()" class="problem" role="alert">
-                {{ $t('home.missingQuestion') }}
-              </p>
-              <details>
-                <summary>{{ $t('home.evidenceTitle') }}</summary>
-                <p id="evidence-hint">{{ $t('home.evidenceHint') }}</p>
-                <textarea
-                  v-model="evidence"
-                  rows="6"
-                  :aria-label="$t('home.evidenceTitle')"
-                  aria-describedby="evidence-hint"
-                  :placeholder="$t('home.evidenceExample')"
-                ></textarea>
-              </details>
-              <button type="submit" class="button-primary">{{ $t('home.start') }}</button>
-            </div>
-          </section>
-        </form>
-
-        <aside class="next">
-          <h2>{{ $t('home.nextTitle') }}</h2>
-          <dl>
-            <template v-for="item in ['People', 'Discussion', 'Report', 'Talk']" :key="item">
-              <dt>{{ $t(`home.next${item}`) }}</dt>
-              <dd>{{ $t(`home.next${item}Text`) }}</dd>
-            </template>
-          </dl>
-          <p>{{ $t('home.duration') }}</p>
-          <p>{{ $t('home.limits') }}</p>
-        </aside>
-      </div>
-
+    <section class="results">
+      <img src="../assets/logo/betta.png" alt="" width="230" />
       <HistoryDatabase />
-    </main>
-  </div>
+    </section>
+
+    <BaseDialog ref="skillDialog" :label="$t('home.noDocument')">
+      <h2>{{ $t('home.noDocument') }}</h2>
+      <p>{{ $t('home.prepareText') }}</p>
+      <p><a class="go" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a></p>
+      <p>{{ $t('home.skillDesktop') }}</p>
+      <p>{{ $t('home.skillBrowser') }} <a :href="`${skillUrl}.zip`" download>{{ $t('home.skillZip') }}</a></p>
+      <p>{{ $t('home.skillUse') }}</p>
+      <div class="links"><button type="button" class="link" @click="skillDialog.close()">{{ $t('common.close') }}</button></div>
+    </BaseDialog>
+  </main>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import HistoryDatabase from '../components/HistoryDatabase.vue'
-import LanguageSwitcher from '../components/LanguageSwitcher.vue'
+import BaseDialog from '../components/BaseDialog.vue'
+import BrandLink from '../components/BrandLink.vue'
+import DropMenu from '../components/DropMenu.vue'
+import LanguageOptions from '../components/LanguageOptions.vue'
+import { availableLocales } from '../i18n'
 import { setPendingUpload } from '../store/pendingUpload.js'
 
 const router = useRouter()
+const { locale } = useI18n()
+const language = computed(() => availableLocales.find(item => item.key === locale.value)?.label || locale.value)
 
 const skillUrl = `${import.meta.env.VITE_API_BASE_URL || ''}/api/skill/mirofish-brief`
 const FILE_TYPES = ['pdf', 'md', 'txt']
@@ -156,6 +102,8 @@ const question = ref('')
 const evidence = ref('')
 const isDragOver = ref(false)
 const showMissing = ref(false)
+const addingEvidence = ref(false)
+const skillDialog = ref(null)
 const fileInput = ref(null)
 const questionInput = ref(null)
 
@@ -190,368 +138,128 @@ const startSimulation = () => {
 </script>
 
 <style scoped>
-details {
-  margin: 16px 0 24px;
+.top {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  max-width: 1240px;
+  height: 76px;
+  margin: 0 auto;
+  padding: 0 40px;
+  font-size: 18px;
 }
 
-summary {
-  width: fit-content;
-  margin-bottom: 8px;
-  cursor: pointer;
+.top > a:nth-child(2) {
+  margin-left: auto;
+  color: var(--text);
 }
 
 .home {
-  --ink: #000;
-  --muted: #595959;
-  --line: #D9D9D9;
-  --surface: #F5F5F5;
-  --accent: #FF5722;
-  --problem: #B32D00;
-  --mono: 'JetBrains Mono', monospace;
-
-  min-height: 100vh;
-  background: #FFF;
-  color: var(--ink);
-  font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
-  font-size: 1rem;
-  line-height: 1.55;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
 }
 
-.topbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 60px;
-  padding: 0 40px;
-  border-bottom: 1px solid var(--line);
+h1 {
+  max-width: 11em;
+  font-size: 48px;
 }
 
-.brand {
-  font-family: var(--mono);
-  font-weight: 800;
-  font-size: 1.2rem;
-  letter-spacing: 1px;
+.lead {
+  max-width: 27em;
+  margin-top: var(--s4);
+  font-size: 21px;
 }
 
-.topbar-links {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-
-a {
-  color: inherit;
-}
-
-.page {
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 40px 40px 80px;
-}
-
-.intro {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 48px;
-  margin-bottom: 40px;
-}
-
-.intro h1 {
-  max-width: 18em;
-  margin-bottom: 12px;
-  font-size: 2.5rem;
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
-.intro p {
-  max-width: 40em;
-  color: var(--muted);
-  font-size: 1.1rem;
-}
-
-.intro img {
-  width: 220px;
-  flex-shrink: 0;
-}
-
-.workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 280px;
-  gap: 64px;
-  align-items: start;
-}
-
-/* 步骤 */
-.step {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  gap: 20px;
-  position: relative;
-  padding-bottom: 36px;
-}
-
-.step:not(:last-child)::before {
-  content: '';
-  position: absolute;
-  top: 36px;
-  bottom: 0;
-  left: 17px;
-  width: 2px;
-  background: var(--line);
-}
-
-.step-number {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border: 2px solid var(--ink);
-  background: #FFF;
-  font-family: var(--mono);
-  font-weight: 700;
-}
-
-.step.done .step-number {
-  background: var(--ink);
-  color: #FFF;
-}
-
-.step h2 {
-  margin: 3px 0 6px;
-  font-size: 1.25rem;
-  font-weight: 600;
-  line-height: 1.5;
-}
-
-.step h2 small {
-  color: var(--muted);
-  font-size: 0.95rem;
-  font-weight: 400;
-}
-
-.step p {
-  max-width: 38em;
-  margin-bottom: 14px;
-  color: var(--muted);
-}
-
-.step details {
-  margin-top: 12px;
-}
-
-.step summary {
-  width: fit-content;
-  cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.step details ul {
-  max-width: 38em;
-  padding: 10px 0 0 20px;
-}
-
-.step details li + li {
-  margin-top: 6px;
-}
-
-.button-secondary,
-.button-primary {
-  display: inline-block;
-  border: 2px solid var(--ink);
-  font: inherit;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.button-secondary {
-  padding: 8px 16px;
-}
-
-.button-secondary:hover {
-  background: var(--ink);
-  color: #FFF;
-}
-
-.button-primary {
-  width: 100%;
-  margin-top: 14px;
-  padding: 15px 24px;
-  background: var(--ink);
-  color: #FFF;
-  font-size: 1.1rem;
-}
-
-.button-primary:hover {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #000;
-}
-
-.dropzone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  min-height: 120px;
-  padding: 16px;
-  border: 2px dashed #8C8C8C;
-  background: var(--surface);
-  text-align: center;
-  cursor: pointer;
-}
-
-.dropzone.compact {
-  min-height: 0;
-  padding: 10px 16px;
-}
-
-.dropzone span {
-  color: var(--muted);
-}
-
-.dropzone:hover,
-.dropzone.active {
-  border-color: var(--ink);
-}
-
-.dropzone.active {
-  border-style: solid;
-}
-
-.dropzone input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.files {
-  margin-bottom: 8px;
-  list-style: none;
+form {
+  margin-top: var(--s5);
 }
 
 .files li {
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 4px 4px 4px 14px;
-  border: 1px solid var(--line);
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 
-.files li + li {
-  border-top: 0;
+.files + .drop {
+  margin-top: var(--s3);
 }
 
-.files button {
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  border: 0;
-  background: none;
-  font-size: 1.3rem;
+.drop {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  min-height: 112px;
+  padding: 20px 26px;
+  border: 2px dashed var(--field);
+  border-radius: 6px;
   cursor: pointer;
 }
 
-.files button:hover {
-  background: var(--surface);
+.drop b {
+  font-size: 22px;
 }
 
-textarea {
+.drop.compact {
+  min-height: 0;
+  padding: 12px 20px;
+}
+
+.drop.compact b {
+  font-size: 19px;
+}
+
+.drop:hover,
+.drop.active {
+  border-color: var(--fish);
+}
+
+.drop.active {
+  border-style: solid;
+}
+
+.drop.missing {
+  border-color: var(--against);
+}
+
+.drop:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--fish);
+  outline-offset: 3px;
+}
+
+.under {
+  margin-top: 10px;
+}
+
+.question {
+  margin-top: 32px;
+}
+
+.question > span {
+  font-size: 22px;
+}
+
+.limits {
+  margin-top: var(--s3);
+}
+
+img {
   display: block;
-  width: 100%;
-  padding: 14px;
-  border: 2px solid #8C8C8C;
-  border-radius: 0;
-  color: inherit;
-  font: inherit;
-  resize: vertical;
+  margin: 0 0 36px -8px;
 }
 
-textarea::placeholder {
-  color: #707070;
-}
-
-.missing {
-  border-color: var(--problem);
-}
-
-.step .problem {
-  margin: 8px 0 0;
-  color: var(--problem);
-}
-
-:is(a, button, textarea, summary):focus-visible,
-.dropzone:focus-within:has(:focus-visible) {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
-}
-
-/* 之后会发生什么 */
-.next {
-  padding-top: 3px;
-}
-
-.next h2 {
-  margin-bottom: 14px;
-  font-size: 1.25rem;
-  font-weight: 600;
-}
-
-.next dt {
-  font-weight: 600;
-}
-
-.next dd {
-  margin-bottom: 14px;
-}
-
-.next dd,
-.next p {
-  color: var(--muted);
-}
-
-.next p {
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
-.next p + p {
-  margin-top: 14px;
-}
-
-@media (max-width: 860px) {
-  .topbar {
+@media (max-width: 900px) {
+  .top {
+    gap: 22px;
+    height: 64px;
     padding: 0 20px;
   }
 
-  .page {
-    padding: 28px 20px 56px;
-  }
-
-  .intro h1 {
-    font-size: 1.9rem;
-  }
-
-  .intro img {
-    display: none;
-  }
-
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-
-  .step {
-    gap: 14px;
+  img {
+    width: 150px;
+    margin-bottom: 20px;
   }
 }
 </style>

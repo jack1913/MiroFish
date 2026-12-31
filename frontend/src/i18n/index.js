@@ -20,6 +20,15 @@ const i18n = createI18n({
   legacy: false,
   locale: savedLocale,
   fallbackLocale: 'en',
+  // 波兰语有三种复数形式: 1 osoba, 2 osoby, 5 osób
+  pluralRules: {
+    pl: (n) => {
+      if (n === 1) return 0
+      const few = n % 10 >= 2 && n % 10 <= 4 && !(n % 100 >= 12 && n % 100 <= 14)
+      return few ? 1 : 2
+    },
+    zh: () => 0
+  },
   messages
 })
 

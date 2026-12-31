@@ -1,5 +1,5 @@
 /** 按态度或类型划分人物；people: [{ name, stance, type }] */
-const STANCES = ['supportive', 'neutral', 'observer', 'opposing']
+export const STANCES = ['opposing', 'neutral', 'observer', 'supportive']
 
 /** 选择框的选项: { key, stance? , type?, count } */
 export const groupsOf = (people) => {

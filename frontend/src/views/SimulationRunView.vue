@@ -1,240 +1,423 @@
 <template>
-  <div class="main-view">
-    <!-- Header -->
-    <WorkflowHeader
-      :step="3"
-      :graph-visible="viewMode !== 'workbench'"
-      @toggle-graph="viewMode = viewMode === 'workbench' ? 'split' : 'workbench'"
-    />
+  <WorkflowPage :step="3">
+    <main class="page">
+      <section class="you">
+        <div v-if="phase !== 'loading'" class="stay">
+          <h1>{{ $t(`step3.title_${phase}`) }}</h1>
+          <ProblemNote v-if="error" :title="$t('step3.failed')">{{ error }}</ProblemNote>
+          <p v-else-if="phase === 'finished' && statements.length" class="sentence">{{ summary }}</p>
+          <p v-else class="sentence">{{ $t(`step3.text_${phase}`) }}</p>
 
-    <!-- Main Content Area -->
-    <main class="content-area">
-      <!-- Left Panel: Graph -->
-      <div class="panel-wrapper left" :style="leftPanelStyle">
-        <GraphPanel 
-          :graphData="graphData"
-          :loading="graphLoading"
-          :currentPhase="3"
-          :isSimulating="isSimulating"
-          @refresh="refreshGraph"
-          @toggle-maximize="toggleMaximize('graph')"
-        />
-      </div>
+          <template v-if="phase === 'running' || phase === 'saving'">
+            <progress max="100" :value="phase === 'saving' ? undefined : percent"></progress>
+            <p v-if="phase === 'running'" class="note" role="status">
+              {{ $t('step3.round', { current: currentRound, total: status.total_rounds || '–' }) }}
+            </p>
+          </template>
 
-      <!-- Right Panel: Step3 开始模拟 -->
-      <div class="panel-wrapper right" :style="rightPanelStyle">
-        <Step3Simulation
-          :simulationId="currentSimulationId"
-          :maxRounds="maxRounds"
-          :systemLogs="systemLogs"
-          @add-log="addLog"
-          @update-status="updateStatus"
-        />
-      </div>
+          <p v-if="phase === 'finished' && status.token_limit_reached" class="problem">
+            <strong>{{ $t('step3.limitTitle') }}</strong>
+            {{ $t('step3.limitText', { current: currentRound, total: status.total_rounds }) }}
+          </p>
+          <p v-if="manyFailedTurns" class="problem" role="alert">
+            <strong>{{ $t('step3.failedTurnsTitle') }}</strong>
+            {{ $t('step3.failedTurnsText', { failed: status.failed_turns, total: status.turns, error: status.last_turn_error }) }}
+          </p>
+
+          <div v-if="['finished', 'failed', 'idle'].includes(phase)" class="action">
+            <router-link v-if="phase === 'finished' && reportId" class="go" :to="{ name: 'Report', params: { reportId } }">{{ $t('step3.openReport') }}</router-link>
+            <button v-else-if="phase === 'finished' && !reportInProgress" type="button" class="go" :disabled="creatingReport" @click="createReport">
+              {{ $t(creatingReport ? 'step3.creatingReport' : 'step3.createReport') }}
+            </button>
+            <button v-else-if="phase === 'failed' && canContinue" type="button" class="go" :disabled="resuming" @click="resume">{{ $t(continueText) }}</button>
+            <router-link v-else-if="phase !== 'finished'" class="go" :to="{ name: 'Simulation', params: { simulationId } }">{{ $t('step3.choosePeople') }}</router-link>
+          </div>
+
+          <!-- 每个人的发言 -->
+          <div v-if="authors.length > MANY_AUTHORS" class="who">
+            <label class="field">
+              <span>{{ $t('step3.author') }}</span>
+              <select v-model="author">
+                <option value="">{{ $t('step3.everyone') }} ({{ statements.length }})</option>
+                <option v-for="item in authors" :key="item.name" :value="item.name">{{ item.name }} ({{ item.count }})</option>
+              </select>
+            </label>
+          </div>
+          <div v-else-if="authors.length > 1" class="who" role="group" :aria-label="$t('step3.author')">
+            <h2>{{ $t('step3.author') }}</h2>
+            <button type="button" :aria-pressed="author === ''" @click="author = ''"><span>{{ $t('step3.everyone') }}</span><em>{{ statements.length }}</em></button>
+            <button v-for="item in authors" :key="item.name" type="button" :aria-pressed="author === item.name" @click="author = item.name">
+              <FishMark :stance="stances[item.name]" /><span>{{ item.name }}</span><em>{{ item.count }}</em>
+            </button>
+          </div>
+          <label v-if="phase === 'finished' && lastRound > 1" class="group">
+            <span>{{ $t('step3.jump') }}</span>
+            <select :value="''" @change="jumpTo($event.target)">
+              <option value="" disabled>–</option>
+              <option v-for="round in roundNumbers" :key="round" :value="round">{{ round || $t('step3.beginning') }}</option>
+            </select>
+          </label>
+
+          <div class="quiet">
+            <button v-if="phase === 'running'" type="button" class="link" :disabled="stopping" @click="stop">{{ $t(stopping ? 'step3.stopping' : 'step3.stop') }}</button>
+            <button v-if="phase === 'finished' && canContinue" type="button" class="link" :disabled="resuming" @click="resume">{{ $t(continueText) }}</button>
+            <button v-if="phase === 'finished' && reportId && !reportInProgress" type="button" class="link" :disabled="creatingReport" @click="createReport">
+              {{ $t(creatingReport ? 'step3.creatingReport' : 'step3.newReport') }}
+            </button>
+          </div>
+          <p v-if="notice" class="note" role="status">{{ notice }}</p>
+        </div>
+      </section>
+
+      <section class="results" :aria-label="$t('step3.statements')">
+        <section v-for="group in groups" :id="`round-${group.round}`" :key="group.round" class="round">
+          <h2>{{ group.round ? $t('step3.roundTitle', { round: group.round }) : $t('step2.openingPostsShort') }}</h2>
+          <article v-for="item in group.statements" :id="item.number" :key="item.number" class="say" :class="{ found: item.number === marked }">
+            <FishMark :stance="stances[item.author]" />
+            <div>
+              <h3>
+                {{ item.author }}
+                <a v-if="item.parentNumber" class="link" :href="`#${item.parentNumber}`" @click.prevent="show(item.parentNumber)">{{ $t(`step3.to_${item.kind}`, { name: item.parent }) }}</a>
+                <span v-else>{{ item.parent ? $t(`step3.to_${item.kind}`, { name: item.parent }) : $t(`step3.kind_${item.kind}`) }}</span>
+                <span>{{ item.number }}</span>
+              </h3>
+              <p>{{ item.text }}</p>
+            </div>
+          </article>
+        </section>
+        <p v-if="chosen.length > visibleCount" class="more">
+          <button type="button" class="link" @click="visibleCount += PAGE">{{ $t('step3.showMore', { n: chosen.length - visibleCount }) }}</button>
+        </p>
+      </section>
     </main>
-  </div>
+  </WorkflowPage>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import GraphPanel from '../components/GraphPanel.vue'
-import Step3Simulation from '../components/Step3Simulation.vue'
-import { getProject, getGraphData } from '../api/graph'
-import { getSimulation } from '../api/simulation'
-import WorkflowHeader from '../components/WorkflowHeader.vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { checkReport, generateReport } from '../api/report'
+import { getRunStatus, getRunStatusDetail, getSimulationConfig, startSimulation, stopSimulation } from '../api/simulation'
+import FishMark from '../components/FishMark.vue'
+import ProblemNote from '../components/ProblemNote.vue'
+import WorkflowPage from '../components/WorkflowPage.vue'
+import { addLog } from '../store/log'
+import { loadRun } from '../store/run'
+import { numberStatements } from '../utils/statements'
 
 const { t } = useI18n()
 const route = useRoute()
+const router = useRouter()
 
-// Props
-defineProps({
-  simulationId: String
-})
+const props = defineProps({ simulationId: { type: String, required: true } })
 
-// Layout State
-// 窄屏上图谱和内容放不下并排显示
-const viewMode = ref(window.innerWidth < 860 ? 'workbench' : 'split')
-
-// Data State
-const currentSimulationId = ref(route.params.simulationId)
 // 只有刚从人物页面开始讨论时才有该参数
 const maxRounds = Number(route.query.maxRounds) || undefined
-const projectData = ref(null)
-const graphData = ref(null)
-const graphLoading = ref(false)
-const systemLogs = ref([])
-const currentStatus = ref(null) // null（加载中） | processing | completed | error
 
-// --- Computed Layout Styles ---
-const leftPanelStyle = computed(() => {
-  if (viewMode.value === 'graph') return { width: '100%', opacity: 1, transform: 'translateX(0)' }
-  if (viewMode.value === 'workbench') return { width: '0%', opacity: 0, transform: 'translateX(-20px)' }
-  return { width: '50%', opacity: 1, transform: 'translateX(0)' }
+const PAGE = 30
+const MANY_AUTHORS = 12
+const POLL_INTERVAL_MS = 3000
+const FINISHED = ['completed', 'stopped']
+// 偶尔的调用失败不影响结果；超过这个比例时讨论已不完整
+const FAILED_TURNS_LIMIT = 0.1
+
+const phase = ref(maxRounds ? 'starting' : 'loading') // loading | starting | running | saving | finished | failed | idle
+const status = ref({})
+const actions = ref([])
+const stances = ref({}) // 名称 -> 态度
+const error = ref('')
+const notice = ref('')
+const stopping = ref(false)
+const resuming = ref(false)
+const creatingReport = ref(false)
+const reportId = ref(null)
+const reportInProgress = ref(false)
+const author = ref('')
+const visibleCount = ref(PAGE)
+const marked = ref('') // 从报告或链接打开的发言
+
+let timer = null
+let active = true
+
+const currentRound = computed(() =>
+  Math.max(status.value.twitter_current_round || 0, status.value.reddit_current_round || 0))
+const percent = computed(() => status.value.total_rounds ? (currentRound.value / status.value.total_rounds) * 100 : 0)
+
+// 中断、被停止或达到上限的讨论可以从最后一个完成的轮次继续
+const canContinue = computed(() => ['finished', 'failed'].includes(phase.value) && status.value.can_resume &&
+  (status.value.runner_status !== 'completed' || status.value.token_limit_reached))
+const continueText = computed(() => status.value.token_limit_reached ? 'step3.continueWithoutLimit' : 'step3.continue')
+
+const manyFailedTurns = computed(() => status.value.failed_turns > status.value.turns * FAILED_TURNS_LIMIT)
+
+const statements = computed(() => numberStatements(actions.value))
+
+const authors = computed(() => {
+  const counts = new Map()
+  statements.value.forEach(item => counts.set(item.author, (counts.get(item.author) || 0) + 1))
+  return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count)
 })
 
-const rightPanelStyle = computed(() => {
-  if (viewMode.value === 'workbench') return { width: '100%', opacity: 1, transform: 'translateX(0)' }
-  if (viewMode.value === 'graph') return { width: '0%', opacity: 0, transform: 'translateX(20px)' }
-  return { width: '50%', opacity: 1, transform: 'translateX(0)' }
+// 讨论进行时最新的在前，结束后按顺序阅读
+const chosen = computed(() => {
+  const found = author.value ? statements.value.filter(item => item.author === author.value) : statements.value
+  return phase.value === 'finished' ? found : [...found].reverse()
 })
 
-const isSimulating = computed(() => currentStatus.value === 'processing')
-
-// --- Helpers ---
-const addLog = (msg) => {
-  const time = new Date().toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }) + '.' + new Date().getMilliseconds().toString().padStart(3, '0')
-  systemLogs.value.push({ time, msg })
-  if (systemLogs.value.length > 200) {
-    systemLogs.value.shift()
+const groups = computed(() => {
+  const byRound = new Map()
+  for (const item of chosen.value.slice(0, visibleCount.value)) {
+    if (!byRound.has(item.round)) byRound.set(item.round, [])
+    byRound.get(item.round).push(item)
   }
+  const order = phase.value === 'finished' ? 1 : -1
+  return [...byRound].map(([round, items]) => ({ round, statements: items })).sort((a, b) => order * (a.round - b.round))
+})
+const roundNumbers = computed(() => [...new Set(chosen.value.map(item => item.round))].sort((a, b) => a - b))
+const lastRound = computed(() => roundNumbers.value.at(-1) || 0)
+
+const summary = computed(() => {
+  const count = (...types) => actions.value.filter(action => types.includes(action.action_type)).length
+  const n = statements.value.length
+  return [
+    t('step3.summary', {
+      statements: t('step3.countStatements', { n }, n),
+      people: t('step3.countAuthors', { n: authors.value.length }, authors.value.length),
+      rounds: t('run.rounds', { n: currentRound.value }, currentRound.value)
+    }),
+    t('step3.reactions', {
+      likes: count('LIKE_POST', 'LIKE_COMMENT'), dislikes: count('DISLIKE_POST', 'DISLIKE_COMMENT'), reposts: count('REPOST')
+    })
+  ].join(' ')
+})
+
+watch(author, () => { visibleCount.value = PAGE })
+
+/** 显示一条发言，需要时加载到它所在的位置 */
+const show = async (number) => {
+  if (!statements.value.some(item => item.number === number)) return
+  author.value = ''
+  await nextTick()
+  visibleCount.value = Math.max(visibleCount.value, chosen.value.findIndex(item => item.number === number) + 1)
+  marked.value = number
+  await nextTick()
+  document.getElementById(number)?.scrollIntoView({ block: 'center' })
 }
 
-const updateStatus = (status) => {
-  currentStatus.value = status
+const jumpTo = async (select) => {
+  const round = Number(select.value)
+  select.value = ''
+  const last = chosen.value.findLastIndex(item => item.round <= round)
+  visibleCount.value = Math.max(visibleCount.value, last + 1)
+  await nextTick()
+  document.getElementById(`round-${round}`)?.scrollIntoView()
 }
 
-// --- Layout Methods ---
-const toggleMaximize = (target) => {
-  if (viewMode.value === target) {
-    viewMode.value = 'split'
-  } else {
-    viewMode.value = target
-  }
-}
-
-// --- Data Logic ---
-const loadSimulationData = async () => {
+watch(phase, async (value) => {
+  if (value !== 'finished') return
+  loadRun(props.simulationId)
+  if (route.hash) show(route.hash.slice(1))
   try {
-    addLog(t('log.loadingSimData', { id: currentSimulationId.value }))
-    
-    // 获取 simulation 信息
-    const simRes = await getSimulation(currentSimulationId.value)
-    if (simRes.success && simRes.data) {
-      const simData = simRes.data
-      
-      // 获取 project 信息
-      if (simData.project_id) {
-        const projRes = await getProject(simData.project_id)
-        if (projRes.success && projRes.data) {
-          projectData.value = projRes.data
-          addLog(t('log.projectLoadSuccess', { id: projRes.data.project_id }))
-          
-          // 获取 graph 数据
-          const graphId = simData.run_graph_id || projRes.data.graph_id
-          if (graphId) {
-            await loadGraph(graphId)
-          }
-        }
-      }
-    } else {
-      addLog(t('log.loadSimDataFailed', { error: simRes.error || t('common.unknownError') }))
-    }
+    const { data } = await checkReport(props.simulationId)
+    reportInProgress.value = data.has_report && !['completed', 'failed'].includes(data.report_status)
+    if (data.report_status !== 'failed') reportId.value = data.report_id
   } catch (err) {
-    addLog(t('log.loadException', { error: err.message }))
-  }
-}
-
-const loadGraph = async (graphId) => {
-  // 当正在模拟时，自动刷新不显示全屏 loading，以免闪烁
-  // 手动刷新或初始加载时显示 loading
-  if (!isSimulating.value) {
-    graphLoading.value = true
-  }
-  
-  try {
-    const res = await getGraphData(graphId)
-    if (res.success) {
-      graphData.value = res.data
-      if (!isSimulating.value) {
-        addLog(t('log.graphDataLoadSuccess'))
-      }
-    }
-  } catch (err) {
-    addLog(t('log.graphLoadFailed', { error: err.message }))
-  } finally {
-    graphLoading.value = false
-  }
-}
-
-// 讨论开始时才会创建自己的图谱副本，因此每次刷新都重新读取其 ID
-const refreshGraph = async () => {
-  try {
-    const { data } = await getSimulation(currentSimulationId.value)
-    const graphId = data.run_graph_id || data.graph_id
-    if (graphId) {
-      await loadGraph(graphId)
-    }
-  } catch (err) {
-    addLog(t('log.graphLoadFailed', { error: err.message }))
-  }
-}
-
-// --- Auto Refresh Logic ---
-let graphRefreshTimer = null
-
-const startGraphRefresh = () => {
-  if (graphRefreshTimer) return
-  addLog(t('log.graphRealtimeRefreshStart'))
-  // 立即刷新一次，然后每30秒刷新
-  graphRefreshTimer = setInterval(refreshGraph, 30000)
-}
-
-const stopGraphRefresh = () => {
-  if (graphRefreshTimer) {
-    clearInterval(graphRefreshTimer)
-    graphRefreshTimer = null
-    addLog(t('log.graphRealtimeRefreshStop'))
-  }
-}
-
-watch(isSimulating, (newValue) => {
-  if (newValue) {
-    startGraphRefresh()
-  } else {
-    stopGraphRefresh()
+    addLog(err.message)
   }
 }, { immediate: true })
 
+const applyStatus = (data) => {
+  if (data.current_round !== status.value.current_round) {
+    addLog(t('step3.round', { current: data.current_round || 0, total: data.total_rounds || '–' }))
+  }
+  status.value = data
+  const state = data.runner_status
+  if (state === 'failed') {
+    phase.value = 'failed'
+    error.value = data.error || t('common.unknownError')
+  } else if (FINISHED.includes(state)) {
+    phase.value = 'finished'
+    notice.value = ''
+  } else if (state === 'idle') {
+    phase.value = 'idle'
+  } else {
+    const allRoundsDone = data.twitter_completed && data.reddit_completed
+    phase.value = state === 'stopping' || allRoundsDone ? 'saving' : 'running'
+  }
+}
+
+const poll = async () => {
+  try {
+    const [{ data }, detail] = await Promise.all([
+      getRunStatus(props.simulationId),
+      getRunStatusDetail(props.simulationId)
+    ])
+    actions.value = detail.data.all_actions || []
+    applyStatus(data)
+  } catch (err) {
+    // 单次请求失败不代表模拟失败
+    console.warn('Run status request failed:', err)
+  }
+  if (active && ['loading', 'starting', 'running', 'saving'].includes(phase.value)) {
+    timer = setTimeout(poll, POLL_INTERVAL_MS)
+  }
+}
+
+const loadStances = async () => {
+  try {
+    const { data } = await getSimulationConfig(props.simulationId)
+    stances.value = Object.fromEntries(data.agent_configs.map(agent => [agent.entity_name, agent.stance]))
+  } catch (err) {
+    addLog(err.message)
+  }
+}
+
+const start = async () => {
+  addLog(t('log.startingDualSim'))
+  try {
+    await startSimulation({
+      simulation_id: props.simulationId,
+      platform: 'parallel',
+      force: true,
+      enable_graph_memory_update: true,
+      max_rounds: maxRounds
+    })
+    addLog(t('log.engineStarted'))
+    // 去掉参数：刷新页面时继续显示这次讨论，而不是重新开始
+    await router.replace({ name: 'SimulationRun', params: { simulationId: props.simulationId } })
+    loadRun(props.simulationId)
+    await poll()
+  } catch (err) {
+    phase.value = 'failed'
+    error.value = err.message
+    addLog(t('log.startException', { error: err.message }))
+  }
+}
+
+const resume = async () => {
+  resuming.value = true
+  notice.value = ''
+  try {
+    await startSimulation({
+      simulation_id: props.simulationId,
+      platform: 'parallel',
+      resume: true,
+      ignore_limit: Boolean(status.value.token_limit_reached),
+      enable_graph_memory_update: true
+    })
+    error.value = ''
+    phase.value = 'running'
+    await poll()
+  } catch (err) {
+    notice.value = err.message
+  } finally {
+    resuming.value = false
+  }
+}
+
+const stop = async () => {
+  stopping.value = true
+  addLog(t('log.stoppingSim'))
+  try {
+    await stopSimulation({ simulation_id: props.simulationId })
+  } catch (err) {
+    // 写入图谱需要时间，后端可能先返回“仍在停止”
+    notice.value = err.message
+  } finally {
+    stopping.value = false
+  }
+}
+
+const createReport = async () => {
+  creatingReport.value = true
+  error.value = ''
+  try {
+    const { data } = await generateReport({ simulation_id: props.simulationId, force_regenerate: true })
+    router.push({ name: 'Report', params: { reportId: data.report_id } })
+  } catch (err) {
+    error.value = err.message
+    addLog(t('log.reportGenException', { error: err.message }))
+    creatingReport.value = false
+  }
+}
+
 onMounted(() => {
-  addLog(t('log.simRunViewInit'))
-  
-  loadSimulationData()
+  loadStances()
+  if (maxRounds) {
+    start()
+  } else {
+    loadRun(props.simulationId)
+    poll()
+  }
 })
 
 onUnmounted(() => {
-  stopGraphRefresh()
+  active = false
+  clearTimeout(timer)
 })
 </script>
 
 <style scoped>
-.main-view {
-  height: 100vh;
+.who {
+  margin-top: var(--s5);
+}
+
+.who h2 {
+  margin-bottom: var(--s2);
+  font-size: 19px;
+}
+
+.who button {
   display: flex;
-  flex-direction: column;
-  background: #FFF;
-  overflow: hidden;
-  font-family: 'Space Grotesk', 'Noto Sans SC', system-ui, sans-serif;
+  gap: 14px;
+  align-items: center;
+  width: 100%;
+  min-height: 36px;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  text-align: left;
 }
 
-/* Content */
-.content-area {
-  flex: 1;
-  display: flex;
-  position: relative;
-  overflow: hidden;
+.who button:hover span {
+  text-decoration: underline;
 }
 
-.panel-wrapper {
-  height: 100%;
-  overflow: hidden;
-  transition: width 0.4s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.3s ease, transform 0.3s ease;
-  will-change: width, opacity, transform;
+.who [aria-pressed='true'] {
+  font-weight: 700;
 }
 
-.panel-wrapper.left {
-  border-right: 1px solid #EAEAEA;
+.who em {
+  margin-left: auto;
+  color: var(--slate);
+  font-style: normal;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.quiet + .note {
+  margin-top: var(--s3);
+}
+
+.round + .round,
+.more {
+  margin-top: var(--s6);
+}
+
+.round {
+  scroll-margin-top: 24px;
+}
+
+.round h2 {
+  padding-bottom: 10px;
+  border-bottom: 2px solid var(--ink);
+  font-size: 27px;
+}
+
+.found p {
+  text-decoration: underline;
+  text-decoration-color: #A9C3D6;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 </style>
-

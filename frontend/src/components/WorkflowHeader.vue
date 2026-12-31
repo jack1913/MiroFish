@@ -1,133 +1,142 @@
 <template>
-  <header class="workflow-header">
-    <router-link class="brand" to="/">MIROFISH</router-link>
+  <header class="top">
+    <BrandLink />
 
-    <ol>
-      <li
-        v-for="(name, index) in $tm('main.stepNames')"
-        :key="index"
-        :class="{ past: index + 1 < step, current: index + 1 === step }"
-        :aria-current="index + 1 === step ? 'step' : undefined"
-      >
-        <span class="number">{{ index + 1 }}</span> <span class="name">{{ name }}</span>
+    <nav class="steps" :aria-label="$t('header.steps')">
+      <component
+        :is="item.to ? 'router-link' : 'span'"
+        v-for="item in steps"
+        :key="item.number"
+        :to="item.to"
+        :aria-current="item.number === step ? 'step' : undefined"
+      >{{ item.number }} {{ item.name }}</component>
+    </nav>
+    <router-link v-if="compareRoute" class="compare" :to="compareRoute" :aria-current="step === 0 ? 'page' : undefined">
+      {{ $t('header.compare') }}
+    </router-link>
+
+    <DropMenu class="phone-steps" :label="step === 0 ? $t('header.comparing') : $t('header.stepOf', { step })">
+      <li v-for="item in steps" :key="item.number">
+        <component :is="item.to ? 'router-link' : 'span'" :to="item.to" :aria-current="item.number === step ? 'step' : undefined">
+          {{ item.number }}. {{ item.name }}
+        </component>
       </li>
-    </ol>
+      <li v-if="compareRoute"><router-link :to="compareRoute">{{ $t('header.compare') }}</router-link></li>
+    </DropMenu>
 
-    <div class="tools">
-      <button type="button" class="graph-toggle" :aria-pressed="graphVisible" @click="$emit('toggle-graph')">
-        {{ graphVisible ? $t('main.hideGraph') : $t('main.showGraph') }}
-      </button>
-      <LanguageSwitcher />
-    </div>
+    <DropMenu :label="$t('header.more')">
+      <li v-if="run.graphId"><button type="button" class="link" @click="$emit('open-graph')">{{ $t('header.graph') }}</button></li>
+      <li><button type="button" class="link" @click="$emit('open-technical')">{{ $t('header.technical') }}</button></li>
+      <li v-if="run.peopleAvailable">
+        <button type="button" class="link" @click="$emit('close-people')">{{ $t('header.closePeople') }}</button>
+      </li>
+      <LanguageOptions />
+    </DropMenu>
   </header>
 </template>
 
 <script setup>
-import LanguageSwitcher from './LanguageSwitcher.vue'
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { run } from '../store/run'
+import BrandLink from './BrandLink.vue'
+import DropMenu from './DropMenu.vue'
+import LanguageOptions from './LanguageOptions.vue'
 
-defineProps({
-  step: { type: Number, required: true },
-  graphVisible: Boolean
+const { tm, rt } = useI18n()
+
+// 0 表示比较页面，它不属于五个步骤
+const props = defineProps({ step: { type: Number, required: true } })
+
+defineEmits(['open-graph', 'open-technical', 'close-people'])
+
+const compareRoute = computed(() => run.peopleReady && {
+  name: 'Compare', params: { simulationId: run.simulationId }
 })
 
-defineEmits(['toggle-graph'])
+// 到达过的步骤是链接
+const steps = computed(() => {
+  const simulation = run.simulationId && { simulationId: run.simulationId }
+  const routes = [
+    run.projectId && { name: 'Process', params: { projectId: run.projectId } },
+    simulation && { name: 'Simulation', params: simulation },
+    simulation && (run.talked || props.step === 3) && { name: 'SimulationRun', params: simulation },
+    run.reportId && { name: 'Report', params: { reportId: run.reportId } },
+    run.reportId && run.reportCompleted && { name: 'Interaction', params: { reportId: run.reportId } }
+  ]
+  return tm('main.stepNames').map((name, index) => ({ number: index + 1, name: rt(name), to: routes[index] || undefined }))
+})
 </script>
 
 <style scoped>
-.workflow-header {
+.top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  height: 60px;
-  flex-shrink: 0;
+  gap: 40px;
+  max-width: 1240px;
+  height: 76px;
+  margin: 0 auto;
   padding: 0 40px;
-  border-bottom: 1px solid #D9D9D9;
-  background: #FFF;
-  color: #000;
+  font-size: 18px;
 }
 
-.brand {
-  color: inherit;
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 800;
-  font-size: 1.2rem;
-  letter-spacing: 1px;
+.steps {
+  display: flex;
+  gap: 26px;
+  margin-left: auto;
+}
+
+.steps > * {
+  padding: 6px 0 3px;
+  border-bottom: 3px solid transparent;
+  color: var(--slate);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.steps > a {
+  color: var(--text);
+}
+
+.steps > a:hover {
+  text-decoration: underline;
+}
+
+.compare {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.steps > [aria-current],
+.compare[aria-current] {
+  padding: 6px 0 3px;
+  border-bottom: 3px solid var(--ink);
+  color: var(--ink);
+  font-weight: 700;
   text-decoration: none;
 }
 
-ol {
-  display: flex;
-  gap: 28px;
-  height: 100%;
-  list-style: none;
+.phone-steps {
+  display: none;
+  margin-left: auto;
 }
 
-li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-bottom: 3px solid transparent;
-  color: #595959;
-  white-space: nowrap;
-}
-
-li.past {
-  color: #000;
-}
-
-li.current {
-  border-color: #FF5722;
-  color: #000;
-  font-weight: 600;
-}
-
-.number {
-  font-family: 'JetBrains Mono', monospace;
-  font-weight: 700;
-}
-
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.graph-toggle {
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-:is(a, button):focus-visible {
-  outline: 3px solid #FF5722;
-  outline-offset: 2px;
-}
-
-@media (max-width: 1100px) {
-  ol {
-    gap: 14px;
-  }
-
-  li:not(.current) .name {
+@media (max-width: 1080px) {
+  .steps,
+  .compare {
     display: none;
   }
+
+  .phone-steps {
+    display: block;
+  }
 }
 
-@media (max-width: 860px) {
-  .workflow-header {
-    padding: 0 16px;
-    gap: 12px;
-  }
-
-  li:not(.current),
-  .graph-toggle {
-    display: none;
+@media (max-width: 900px) {
+  .top {
+    gap: 18px;
+    height: 64px;
+    padding: 0 20px;
   }
 }
 </style>

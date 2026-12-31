@@ -30,10 +30,13 @@ def flatten(value, prefix=""):
 @pytest.mark.parametrize("name", ["pl", "zh"])
 def test_translation_has_the_same_keys_and_placeholders_as_english(name):
     def placeholders(messages):
-        return {
-            key: sorted(re.findall(r"\{\w+\}", text))
-            for key, text in flatten(messages)
-        }
+        # Plural forms are separated by " | " and their number depends on the language.
+        found = {}
+        for key, text in flatten(messages):
+            forms = {tuple(sorted(re.findall(r"\{\w+\}", form))) for form in text.split(" | ")}
+            assert len(forms) == 1, f"{key}: the plural forms have different placeholders"
+            found[key] = forms.pop()
+        return found
 
     assert placeholders(load(name)) == placeholders(load("en"))
 

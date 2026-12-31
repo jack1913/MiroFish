@@ -4,7 +4,7 @@ Use this when the user brings a finished run or report from MiroFish.
 
 ## What you need
 
-Best is the file from **Download everything** on the report page, `mirofish-sim_….md`. It has eight parts, each starting with `# PART:`: the simulation prompt, numbers counted by the program, the same question before and after, the report, posts and comments, answers after the discussion, the people, and the input document.
+Best is the file from **Download**, then **Everything**, on the report page, `mirofish-sim_….md`. It has eight parts, each starting with `# PART:`: the simulation prompt, numbers counted by the program, the same question before and after, the report, posts and comments, answers after the discussion, the people, and the input document.
 
 With only the report, ask once for that file. If the user does not have it, continue, and mark everything you cannot trace as "cannot be checked". Never guess what the posts said.
 

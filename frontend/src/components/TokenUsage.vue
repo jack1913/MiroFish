@@ -1,103 +1,77 @@
 <template>
-  <details class="token-usage" @toggle="load">
-    <summary>{{ $t('usage.title') }}</summary>
-    <p v-if="error" class="wf-problem" role="alert">{{ error }}</p>
-    <p v-else-if="steps && !steps.length" class="wf-muted">{{ $t('usage.empty') }}</p>
-    <template v-else-if="steps">
-      <p class="wf-muted">{{ $t('usage.text') }}</p>
-      <div class="scroll">
-        <table>
-          <thead>
-            <tr>
-              <th scope="col">{{ $t('usage.step') }}</th>
-              <th scope="col">{{ $t('usage.model') }}</th>
-              <th scope="col" class="number">{{ $t('usage.calls') }}</th>
-              <th scope="col" class="number">{{ $t('usage.input') }}</th>
-              <th scope="col" class="number">{{ $t('usage.output') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in steps" :key="row.step + row.model">
-              <th scope="row">{{ $t(`usage.step_${row.step}`) }}</th>
-              <td>{{ row.model }}</td>
-              <td v-for="key in NUMBERS" :key="key" class="number">{{ format(row[key]) }}</td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row" colspan="2">{{ $t('usage.total') }}</th>
-              <td v-for="key in NUMBERS" :key="key" class="number">{{ format(total(key)) }}</td>
-            </tr>
-          </tfoot>
-        </table>
-      </div>
-      <p v-if="total('unknown')" class="wf-muted">{{ $t('usage.unknown', { count: total('unknown') }) }}</p>
-    </template>
-  </details>
+  <p v-if="error" class="problem" role="alert">{{ error }}</p>
+  <p v-else-if="rows && !rows.length" class="note">{{ $t('usage.empty') }}</p>
+  <template v-else-if="rows">
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{{ $t('usage.step') }}</th>
+            <th v-if="named" scope="col">{{ $t('usage.version') }}</th>
+            <th scope="col">{{ $t('usage.model') }}</th>
+            <td v-for="key in NUMBERS" :key="key">{{ $t(`usage.${key}`) }}</td>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="row in rows" :key="row.version + row.step + row.model">
+            <th scope="row">{{ $t(`usage.step_${row.step}`) }}</th>
+            <th v-if="named">{{ row.version }}</th>
+            <th>{{ row.model }}</th>
+            <td v-for="key in NUMBERS" :key="key">{{ format(row[key]) }}</td>
+          </tr>
+          <tr>
+            <th scope="row" :colspan="named ? 3 : 2"><b>{{ $t('usage.total') }}</b></th>
+            <td v-for="key in NUMBERS" :key="key" class="most">{{ format(total(key)) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p v-if="total('unknown')" class="note">{{ $t('usage.unknown', { count: total('unknown') }) }}</p>
+    <p class="note">{{ $t('usage.text') }}</p>
+  </template>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { getTokenUsage } from '../api/simulation'
 
-const props = defineProps({ simulationId: String })
+const props = defineProps({
+  simulationIds: { type: Array, required: true },
+  // 每次模拟的名称；比较多个版本时显示
+  names: Array
+})
 
 const NUMBERS = ['calls', 'input', 'output']
 
 const { locale } = useI18n()
-const steps = ref(null)
+const rows = ref(null)
 const error = ref('')
+const named = Boolean(props.names)
 
-const format = (number) => number.toLocaleString(locale.value)
-const total = (key) => steps.value.reduce((sum, row) => sum + row[key], 0)
+const format = (value) => (value ?? 0).toLocaleString(locale.value)
+// 阅读文档的部分由所有版本共用，只计算一次
+const total = (key) => rows.value.reduce((sum, row) => sum + (row[key] || 0), 0)
 
-// 每次展开都重新读取，因为讨论和报告可能仍在进行
-const load = async (event) => {
-  if (!event.target.open) return
+onMounted(async () => {
   try {
-    const { data } = await getTokenUsage(props.simulationId)
-    steps.value = data.steps
-    error.value = ''
+    const answers = await Promise.all(props.simulationIds.map(getTokenUsage))
+    rows.value = answers.flatMap(({ data }, index) => data.steps
+      .filter(row => index === 0 || row.step !== 'document')
+      .map(row => ({ ...row, version: props.names?.[index] || '' })))
   } catch (err) {
     error.value = err.message
   }
-}
+})
 </script>
 
 <style scoped>
-.token-usage {
-  margin-top: 40px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-
-summary {
-  width: fit-content;
-  cursor: pointer;
-}
-
-.scroll {
-  overflow-x: auto;
-  margin-top: 12px;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-th,
 td {
-  padding: 9px 12px 9px 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
+  width: auto;
+  padding-left: 16px;
 }
 
-.number {
-  text-align: right;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
+.note {
+  margin-top: 12px;
 }
 </style>

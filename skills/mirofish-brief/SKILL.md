@@ -148,15 +148,15 @@ Deliver:
 3. In a code block, one neutral question to ask everyone before and after the discussion, with two to four possible answers, one per line. Name what people would do, such as "Stay and pay", "Ask for a discount", "Leave". MiroFish adds "I don't know" itself. Then two or three open questions for after the discussion, without a hint of the expected answer.
 4. In the chat, **not in the document**: the assumptions you made and what you invented, sources with links, and which assumption could most change the result.
 
-If the user has real words from customers, such as interview notes, reviews or complaints, give them as a separate code block, one excerpt per paragraph with an empty line between them, without names. The user pastes it on the start page under **Optional: what real customers said**, and MiroFish bases one person on each excerpt. Keep these excerpts out of the document, and never write or improve an excerpt yourself.
+If the user has real words from customers, such as interview notes, reviews or complaints, give them as a separate code block, one excerpt per paragraph with an empty line between them, without names. The user pastes it on the start page under **Add words from real customers**, and MiroFish bases one person on each excerpt. Keep these excerpts out of the document, and never write or improve an excerpt yourself.
 
-Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the generated people, correct a description that contradicts the document, leave out anyone who does not belong or appears twice, and set the number of rounds from the table. On the same page they can put one question to everyone before and after the discussion, and publish an event in a chosen round, such as a rival's offer. The page shows the expected token use. To spend less, choose fewer rounds and leave out the people MiroFish marks as almost identical. Adding the discussion to the knowledge graph is off by default, because it is the most expensive part and the report quotes the posts without it. A token limit stops the discussion early; it can be continued later, also after an interruption.
+Tell the user how to run it: upload the file, or all parts together, in MiroFish, paste the prompt, look through the participants, correct a description that contradicts the document, leave out anyone who does not belong or appears twice, and set the number of rounds from the table. Under **Change the discussion settings** they can put one question to everyone before and after the discussion, and publish an event in a chosen round, such as a rival's offer. The page shows the expected token use. To spend less, choose fewer rounds and leave out the people MiroFish marks as almost identical. Adding the discussion to the knowledge graph is off by default, because it is the most expensive part and the report quotes the posts without it. A token limit stops the discussion early; it can be continued later, also after an interruption.
 
 ## Comparing variants
 
-**Messages** (the same product and price, other words): one document and one upload. On the page with the generated people, the user opens **Compare several messages** and writes other first posts. Every version meets the same people. Offer the new first posts ready to paste, plus one deliberately weak message: if it does just as well, the result means little.
+**Messages** (the same product and price, other words): one document and one upload. On the page with the participants, the user opens **Compare messages**, chooses **After a discussion** and writes other first posts. Every version meets the same people. Offer the new first posts ready to paste, plus one deliberately weak message: if it does just as well, the result means little.
 
-**A first, cheap comparison** of two to four messages or prices: on the page with the generated people, **Quick test of messages or prices** shows each version to every person separately and counts the reactions and objections. Offer the versions ready to paste, each complete with product and price, differing in one thing, plus one deliberately weak version. There is no discussion, so it does not show how people influence each other. Use it to choose what is worth a full discussion. For prices, tell the user that the people's descriptions may still mention the price from the document, so leave the price out of the paragraphs about buyers.
+**A first, cheap comparison** of two to four messages or prices: on the page with the participants, **Compare messages**, then **Ask separately**, shows each version to every person separately and counts the reactions and objections. Offer the versions ready to paste, each complete with product and price, differing in one thing, plus one deliberately weak version. There is no discussion, so it does not show how people influence each other. Use it to choose what is worth a full discussion. For prices, tell the user that the people's descriptions may still mention the price from the document, so leave the price out of the paragraphs about buyers.
 
 **Prices, products or audiences** in a full discussion: make two documents and two prompts that differ **only** in that one thing, because these facts are also written into the people's profiles. MiroFish creates new characters from every upload, so the casts are similar, not identical.
 
@@ -164,7 +164,7 @@ Tell the user the limits before they pay for the runs:
 - Run each variant at least twice, better three times. For messages, a version with unchanged posts repeats the run with the same people; "Start over" deletes the previous discussion. If two runs of the same variant differ as much as the variants do, the comparison shows nothing.
 - Decide before the runs what would count as a difference, for example "the same objection in every run of A and in none of B". Compare which objections appear and who raises them, not how many.
 - After the runs, **Count the objections** on the comparison page sorts the posts of all versions by theme and shows how many people raised each one. A model does the sorting, so read the posts behind a number before using it.
-- **Language model use**, at the bottom of each page, shows the tokens of every step. A copy with the same people and rounds will use about as many again, so check it before planning several runs.
+- **More**, then **Technical details**, on each page shows the tokens of every step. A copy with the same people and rounds will use about as many again, so check it before planning several runs.
 
 ## Testing MiroFish on a known result
 
@@ -172,13 +172,13 @@ If the user doubts whether a simulation is worth anything, or wants to know how 
 
 1. Write the document and the prompt as they could have been written **the day before** the event. No later facts, no hints, no "surprisingly".
 2. Separately, list 5 to 15 things that really happened, one per line, each with its reason: "Small salons left because the price rose in their weakest month". Use sources or the user's own knowledge, not your guess. Write this list before the simulation runs.
-3. After the report, the user pastes the list under **Test the simulation on a known result**. MiroFish shows which of these came up in the discussion, which one plain AI answer also named, and which objections never happened.
+3. After the report, the user pastes the list at the end of the report, under **Know the real reactions? Compare them with the simulation**. MiroFish shows which of these came up in the discussion, which one plain AI answer also named, and which objections never happened.
 
 Prefer an event that was not widely reported: the model may remember a famous one. The simulation is worth its cost only if it finds things that the plain answer misses, in several cases.
 
 ## Reading the result
 
-When the user comes back with a report, follow `references/read-report.md`. Ask them to use **Download everything** on the report page, because the check needs the posts. If they ask what a result is worth, say this plainly:
+When the user comes back with a report, follow `references/read-report.md`. Ask them to press **Download**, then **Everything**, on the report page, because the check needs the posts. If they ask what a result is worth, say this plainly:
 - However large the cast, it is a rehearsal by a language model, not market research. It is good for finding objections, weak arguments and questions to ask. It cannot tell how many people will buy or at what price.
 - Much of a report repeats what the document already said about each person. That is not a finding. Compare the two, and point out what appeared only in the simulation: new conditions, unexpected alliances, arguments that changed someone's mind.
 - MiroFish publishes no accuracy figures. Trust what repeats across runs.

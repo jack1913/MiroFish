@@ -1,124 +1,201 @@
 <template>
-  <section>
-    <details :open="Boolean(result) || running">
-      <summary>{{ $t('test.title') }}</summary>
-      <p class="wf-muted">{{ $t('test.text') }}</p>
-      <form @submit.prevent="start">
-        <label v-for="(draft, index) in drafts" :key="index" class="field">
-          <span>{{ $t('test.version', { letter: LETTERS[index] }) }}</span>
-          <textarea v-model="drafts[index]" rows="4" required maxlength="3000"></textarea>
-        </label>
-        <div class="versions">
-          <button v-if="drafts.length < LETTERS.length" type="button" class="wf-link" @click="drafts.push('')">
-            {{ $t('test.add') }}
-          </button>
-          <button v-if="drafts.length > 2" type="button" class="wf-link" @click="drafts.pop()">{{ $t('test.remove') }}</button>
-        </div>
-        <button type="submit" class="wf-button" :disabled="running || drafts.some(draft => !draft.trim())">
-          {{ running ? $t('test.running') : $t('test.start', { people: people.length, versions: drafts.length }) }}
-        </button>
-        <p class="wf-muted">{{ $t('test.calls', { tokens: tokens.toLocaleString(locale) }) }}</p>
-      </form>
-      <p v-if="error" class="wf-problem" role="alert">{{ error }}</p>
+  <main class="page" :class="{ 'results-first': result }">
+    <section id="ask" class="you">
+      <div class="stay">
+        <h1>{{ $t('header.compare') }}</h1>
+        <CompareModes current="ask" />
+        <p class="note how">{{ $t('test.text') }} {{ $t('test.calls', { tokens: compact(tokens) }) }}</p>
+        <form @submit.prevent="start">
+          <label v-for="(draft, index) in drafts" :key="index" class="field">
+            <span>{{ $t('test.version', { letter: LETTERS[index] }) }}</span>
+            <textarea v-model="drafts[index]" rows="4" required maxlength="3000"></textarea>
+          </label>
+          <div class="links">
+            <button v-if="drafts.length < LETTERS.length" type="button" class="link" @click="drafts.push('')">
+              {{ $t(drafts.length === 2 ? 'test.weak' : 'test.add', { letter: LETTERS[drafts.length] }) }}
+            </button>
+            <button v-if="drafts.length > 2" type="button" class="link" @click="drafts.pop()">{{ $t('test.remove') }}</button>
+          </div>
+          <p v-if="drafts.length === 2" class="note">{{ $t('test.weakText') }}</p>
+          <div class="action">
+            <button type="submit" class="go" :disabled="running || drafts.some(draft => !draft.trim())">
+              {{ running ? $t('test.running') : $t('test.start', { n: people.length }, people.length) }}
+            </button>
+          </div>
+        </form>
+        <ProblemNote v-if="error" :title="$t('test.askFailed')">{{ error }}</ProblemNote>
+      </div>
+    </section>
 
+    <section class="results" :aria-label="$t('common.result')">
       <template v-if="result">
-        <GroupSelect v-model="group" :people="asked" />
-        <div class="scroll">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">{{ $t('test.reaction') }}</th>
-                <th v-for="(version, index) in result.versions" :key="index" scope="col" :title="version.text">
-                  {{ $t('test.version', { letter: LETTERS[index] }) }}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="decision in DECISIONS" :key="decision">
-                <th scope="row">{{ $t(`test.${decision}`) }}</th>
-                <td v-for="(version, index) in result.versions" :key="index">
-                  {{ shown(version).filter(answer => answer.decision === decision).length }}
-                </td>
-              </tr>
-              <tr v-if="!group && result.versions.some(version => version.failed)">
-                <th scope="row">{{ $t('test.failed') }}</th>
-                <td v-for="(version, index) in result.versions" :key="index">{{ version.failed }}</td>
-              </tr>
-            </tbody>
-            <tbody v-if="result.themes?.length">
-              <tr><th scope="rowgroup" :colspan="result.versions.length + 1" class="objections">{{ $t('test.objections') }}</th></tr>
-              <tr v-for="theme in result.themes" :key="theme.label">
-                <th scope="row">{{ theme.label }}</th>
-                <td v-for="(ids, index) in theme.agent_ids" :key="index">
-                  {{ shown(result.versions[index]).filter(answer => ids.includes(answer.agent_id)).length }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="phone-only phone-top">
+          <CompareModes current="ask" />
+          <a href="#ask">{{ $t('test.askAgain') }}</a>
         </div>
-        <p v-if="result.themes_error" class="wf-problem">{{ $t('test.themesFailed', { error: result.themes_error }) }}</p>
-        <p v-if="result.unsorted" class="wf-muted">{{ $t('step5.unsorted', { count: result.unsorted }) }}</p>
-        <p class="wf-muted">{{ $t('test.caution') }}</p>
-        <details v-for="(version, index) in result.versions" :key="index" class="answers">
-          <summary>{{ $t('test.answers', { letter: LETTERS[index] }) }}</summary>
-          <blockquote>{{ version.text }}</blockquote>
-          <p v-for="answer in shown(version)" :key="answer.agent_id">
-            <strong>{{ answer.name }}: {{ $t(`test.${answer.decision}`) }}.</strong>
-            {{ answer.reason }}
-            <span v-if="answer.missing" class="wf-muted">{{ $t('test.missing', { text: answer.missing }) }}</span>
-          </p>
-        </details>
+        <p v-if="running" class="note" role="status">{{ $t('test.running') }} {{ $t('test.keepsRunning') }}</p>
+
+        <h2>{{ heading }}</h2>
+        <p class="note under">{{ $t('test.caution') }}</p>
+
+        <article v-for="person in shownPeople" :key="person.agent_id" class="person">
+          <FishMark :stance="person.stance" />
+          <h3>{{ person.name }}</h3>
+          <div class="answers" :class="{ stacked: result.versions.length > 2 }">
+            <div v-for="(answer, index) in person.answers" :key="index">
+              <b>{{ LETTERS[index] }}: {{ answer ? lower($t(`test.${answer.decision}`)) : $t('test.failed') }}</b>
+              <ShortText v-if="answer" :text="[answer.reason, answer.missing && $t('test.missing', { text: answer.missing })].filter(Boolean).join('\n')" />
+            </div>
+          </div>
+        </article>
+        <p v-if="same.length && different.length" class="same">
+          <template v-if="!showSame">{{ $t('test.same', { names: same.map(person => person.name).join(', ') }) }}</template>
+          {{ ' ' }}<button type="button" class="link" @click="showSame = !showSame">{{ $t(showSame ? 'test.hideSame' : 'test.showSame') }}</button>
+        </p>
+
+        <div class="block">
+          <GroupSelect v-model="group" :people="asked" :label="$t('groups.count')" />
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ $t('test.reaction') }}</th>
+                  <td v-for="(version, index) in result.versions" :key="index">{{ LETTERS[index] }}</td>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in reactions" :key="row.label">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(count, index) in row.counts" :key="index" :class="{ most: isMost(row.counts, count) }">{{ count }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div v-if="objections.length" class="block">
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{{ $t('test.objections') }}</th>
+                  <td v-for="(version, index) in result.versions" :key="index">{{ LETTERS[index] }}</td>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in objections" :key="row.label">
+                  <th scope="row">{{ row.label }}</th>
+                  <td v-for="(count, index) in row.counts" :key="index" :class="{ most: isMost(row.counts, count) }">{{ count }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p v-if="result.unsorted" class="note under">{{ $t('step5.unsorted', { count: result.unsorted }) }}</p>
+        </div>
+        <ProblemNote v-if="result.themes_error" :title="$t('test.themesFailed')">{{ result.themes_error }}</ProblemNote>
       </template>
-    </details>
-  </section>
+
+      <template v-else>
+        <h2>{{ $t(running ? 'test.running' : 'test.emptyTitle') }}</h2>
+        <p class="note under">{{ $t(running ? 'test.keepsRunning' : 'test.emptyText') }}</p>
+      </template>
+    </section>
+  </main>
 </template>
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getMessageTest, testMessages } from '../api/simulation'
+import { testMessages } from '../api/simulation'
 import { waitForTask } from '../api/work'
 import { inGroup } from '../utils/groups'
+import { useNumbers } from '../utils/numbers'
+import CompareModes from './CompareModes.vue'
+import FishMark from './FishMark.vue'
 import GroupSelect from './GroupSelect.vue'
+import ProblemNote from './ProblemNote.vue'
+import ShortText from './ShortText.vue'
 
-const { locale } = useI18n()
+const { t } = useI18n()
+const { compact } = useNumbers()
 
 const props = defineProps({
   simulationId: { type: String, required: true },
   // 参加讨论的人物: [{ id, name, personaLength }]
   people: { type: Array, required: true },
-  posts: { type: Array, required: true }
+  posts: { type: Array, required: true },
+  // 上一次比较，以及仍在进行的比较: { task_id, result }
+  previous: { type: Object, required: true }
 })
+
+const emit = defineEmits(['result'])
 
 const LETTERS = ['A', 'B', 'C', 'D']
 const DECISIONS = ['accept', 'ask', 'refuse', 'ignore']
 
-const drafts = ref([props.posts[0] || '', ''])
-const result = ref(null)
+const result = computed(() => props.previous.result)
+const drafts = ref(result.value?.versions.map(version => version.text) || [props.posts[0]?.content || '', ''])
 const running = ref(false)
 const error = ref('')
 const group = ref('')
+const showSame = ref(false)
+
+const lower = (text) => text.charAt(0).toLocaleLowerCase() + text.slice(1)
 
 // 每次提问读取说明、人物和一个版本，写约 200 个 token；归类反对意见再读一遍回答
 const tokens = computed(() => {
   const personas = props.people.reduce((sum, person) => sum + person.personaLength, 0) / 3
   const versions = drafts.value.reduce((sum, draft) => sum + draft.length, 0) / 3
   const answers = props.people.length * drafts.value.length
-  const total = personas * drafts.value.length + versions * props.people.length + answers * 1000
-  return Math.ceil(total / 1000) * 1000
+  return personas * drafts.value.length + versions * props.people.length + answers * 1000
 })
 
-const asked = computed(() => [...new Map(
-  result.value.versions.flatMap(version => version.answers).map(answer => [answer.agent_id, answer])
-).values()])
+// 每个人对每个版本的回答；没有可用回答时为 undefined
+const asked = computed(() => {
+  const people = new Map(result.value.versions.flatMap(version => version.answers).map(answer => [answer.agent_id, answer]))
+  return [...people.values()].map(({ agent_id, name, stance, type }) => ({
+    agent_id, name, stance, type,
+    answers: result.value.versions.map(version => version.answers.find(answer => answer.agent_id === agent_id))
+  }))
+})
+const differs = (person) => new Set(person.answers.filter(Boolean).map(answer => answer.decision)).size > 1
+const different = computed(() => asked.value.filter(differs))
+const same = computed(() => asked.value.filter(person => !differs(person)))
+const shownPeople = computed(() =>
+  showSame.value || !different.value.length ? [...different.value, ...same.value] : different.value)
+
+const heading = computed(() => {
+  const n = different.value.length
+  if (n === 0) return t('test.noDifference')
+  return t(result.value.versions.length === 2 ? 'test.different' : 'test.differentMany', { n, total: asked.value.length }, asked.value.length)
+})
+
 const shown = (version) => version.answers.filter(answer => inGroup(answer, group.value))
+const isMost = (counts, count) => count === Math.max(...counts) && new Set(counts).size > 1
+
+const reactions = computed(() => {
+  const rows = DECISIONS.map(decision => ({
+    label: t(`test.${decision}`),
+    counts: result.value.versions.map(version => shown(version).filter(answer => answer.decision === decision).length)
+  }))
+  if (!group.value && result.value.versions.some(version => version.failed)) {
+    rows.push({ label: t('test.failed'), counts: result.value.versions.map(version => version.failed || 0) })
+  }
+  return rows
+})
+const objections = computed(() => (result.value.themes || []).map(theme => ({
+  label: theme.label,
+  counts: theme.agent_ids.map((ids, index) =>
+    shown(result.value.versions[index]).filter(answer => ids.includes(answer.agent_id)).length)
+})))
 
 const show = async (request) => {
   running.value = true
   error.value = ''
   try {
-    result.value = (await request).data
+    const { data } = await request
     group.value = ''
+    showSame.value = false
+    emit('result', { result: data, task_id: null })
   } catch (err) {
     error.value = err.message
   } finally {
@@ -130,68 +207,64 @@ const start = () => show(testMessages(props.simulationId, {
   versions: drafts.value, agent_ids: props.people.map(person => person.id)
 }))
 
-onMounted(async () => {
-  try {
-    const { data } = await getMessageTest(props.simulationId)
-    result.value = data.result
-    if (data.result) drafts.value = data.result.versions.map(version => version.text)
-    if (data.task_id) await show(waitForTask(data.task_id))
-  } catch (err) {
-    error.value = err.message
-  }
+onMounted(() => {
+  if (props.previous.task_id) show(waitForTask(props.previous.task_id))
 })
 </script>
 
 <style scoped>
-.versions {
-  display: flex;
-  gap: 18px;
-  margin-bottom: 14px;
+.how {
+  margin-top: var(--s3);
 }
 
-form .wf-button + p {
-  margin-top: 10px;
+.under {
+  margin-top: 12px;
 }
 
-.scroll {
-  overflow-x: auto;
-  margin: 12px 0;
+.phone-top {
+  margin-bottom: var(--s4);
 }
 
-table {
-  min-width: 100%;
-  border-collapse: collapse;
+.person {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 4px 24px;
+  margin-top: var(--s5);
 }
 
-th,
-td {
-  padding: 8px 18px 8px 0;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-tbody th {
-  font-weight: 400;
-}
-
-tbody .objections {
-  padding-top: 20px;
-  font-weight: 600;
+.person > .fish {
+  margin-top: 3px;
 }
 
 .answers {
-  margin-top: 12px;
+  display: grid;
+  grid-column: 2;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 32px;
+  font-size: 18px;
+  line-height: 1.4;
 }
 
-.answers p,
-blockquote {
-  margin-top: 12px;
+.answers.stacked {
+  grid-template-columns: minmax(0, 1fr);
 }
 
-blockquote {
-  padding-left: 14px;
-  border-left: 3px solid var(--line);
-  white-space: pre-line;
+.same {
+  margin: var(--s4) 0 0 62px;
+}
+
+@media (max-width: 900px) {
+  .person {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 4px 10px;
+  }
+
+  .answers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .same {
+    margin-left: 0;
+  }
 }
 </style>

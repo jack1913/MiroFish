@@ -1,114 +1,41 @@
 <template>
   <div class="graph-panel">
-    <div class="panel-header">
-      <span class="panel-title">{{ $t('graph.panelTitle') }}</span>
-      <!-- 顶部工具栏 (Internal Top Right) -->
-      <div class="header-tools">
-        <button class="tool-btn" @click="$emit('refresh')" :disabled="loading" :title="$t('graph.refreshGraph')">
-          <span class="icon-refresh" :class="{ 'spinning': loading }">↻</span>
-          <span class="btn-text">{{ $t('graph.refresh') }}</span>
-        </button>
-        <button class="tool-btn" @click="$emit('toggle-maximize')" :title="$t('graph.toggleMaximize')">
-          <span class="icon-maximize">⛶</span>
-        </button>
-      </div>
-    </div>
-    
-    <div class="graph-container" ref="graphContainer">
-      <!-- 图谱可视化 -->
-      <div v-if="graphData" class="graph-view">
-        <svg ref="graphSvg" class="graph-svg"></svg>
-        
-        <!-- 构建中/模拟中提示 -->
-        <div v-if="currentPhase === 1 || isSimulating" class="graph-building-hint">
-          <div class="memory-icon-wrapper">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="memory-icon">
-              <path d="M9.5 2A2.5 2.5 0 0 1 12 4.5v15a2.5 2.5 0 0 1-4.96.44 2.5 2.5 0 0 1-2.96-3.08 3 3 0 0 1-.34-5.58 2.5 2.5 0 0 1 1.32-4.24 2.5 2.5 0 0 1 4.44-4.04z" />
-              <path d="M14.5 2A2.5 2.5 0 0 0 12 4.5v15a2.5 2.5 0 0 0 4.96.44 2.5 2.5 0 0 0 2.96-3.08 3 3 0 0 0 .34-5.58 2.5 2.5 0 0 0-1.32-4.24 2.5 2.5 0 0 0-4.44-4.04z" />
-            </svg>
-          </div>
-          {{ isSimulating ? $t('graph.graphMemoryRealtime') : $t('graph.realtimeUpdating') }}
-        </div>
-        
-        <!-- 模拟结束后的提示 -->
-        <div v-if="showSimulationFinishedHint" class="graph-building-hint finished-hint">
-          <div class="hint-icon-wrapper">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="hint-icon">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="12" y1="16" x2="12" y2="12"></line>
-              <line x1="12" y1="8" x2="12.01" y2="8"></line>
-            </svg>
-          </div>
-          <span class="hint-text">{{ $t('graph.pendingContentHint') }}</span>
-          <button class="hint-close-btn" @click="dismissFinishedHint" :title="$t('graph.close')">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-        
-        <!-- 节点/边详情面板 -->
-        <div v-if="selectedItem" class="detail-panel">
-          <div class="detail-panel-header">
-            <span class="detail-title">{{ selectedItem.type === 'node' ? $t('graph.nodeDetails') : $t('graph.relationship') }}</span>
-            <span v-if="selectedItem.type === 'node'" class="detail-type-badge" :style="{ background: selectedItem.color, color: '#fff' }">
-              {{ selectedItem.entityType }}
-            </span>
-            <button class="detail-close" :aria-label="$t('graph.close')" @click="closeDetailPanel">×</button>
-          </div>
-          
-          <div v-if="selectedItem.type === 'node'" class="detail-content">
-            <h3 class="detail-name">{{ selectedItem.data.name }}</h3>
-            <p v-if="selectedItem.data.summary" class="summary-text">{{ selectedItem.data.summary }}</p>
-          </div>
+    <header>
+      <h2>{{ $t('header.graph') }}</h2>
+      <p v-if="graphData" class="note">{{ $t('step1.graphSize', { nodes: graphData.nodes.length, edges: graphData.edges.length }) }}</p>
+      <label class="pick"><input v-model="showEdgeLabels" type="checkbox" /> {{ $t('graph.showLabels') }}</label>
+      <button type="button" class="link" :disabled="loading" @click="$emit('refresh')">
+        {{ $t(loading ? 'graph.graphDataLoading' : 'graph.refresh') }}
+      </button>
+      <button type="button" class="link" @click="$emit('close')">{{ $t('common.close') }}</button>
+    </header>
 
-          <div v-else class="detail-content">
-            <template v-if="selectedItem.data.isSelfLoopGroup">
-              <h3 class="detail-name">{{ $t('graph.itself', { name: selectedItem.data.source_name }) }}</h3>
-              <p v-for="(loop, idx) in selectedItem.data.selfLoopEdges" :key="loop.uuid || idx" class="summary-text">
-                {{ loop.fact || loop.name }}
-              </p>
-            </template>
-            <template v-else>
-              <h3 class="detail-name">{{ selectedItem.data.source_name }} → {{ selectedItem.data.target_name }}</h3>
-              <p class="summary-text">{{ selectedItem.data.fact || selectedItem.data.name }}</p>
-            </template>
-          </div>
-        </div>
-      </div>
-      
-      <!-- 加载状态 -->
-      <div v-else-if="loading" class="graph-state">
-        <div class="loading-spinner"></div>
-        <p>{{ $t('graph.graphDataLoading') }}</p>
-      </div>
-      
-      <!-- 等待/空状态 -->
-      <div v-else class="graph-state">
-        <div class="empty-icon">❖</div>
-        <p class="empty-text">{{ $t('graph.waitingOntology') }}</p>
-      </div>
-    </div>
+    <div ref="graphContainer" class="graph-container">
+      <svg v-if="graphData" ref="graphSvg"></svg>
 
-    <!-- 底部图例 (Bottom Left) -->
-    <div v-if="graphData && entityTypes.length" class="graph-legend">
-      <span class="legend-title">{{ $t('graph.types') }}</span>
-      <div class="legend-items">
-        <div class="legend-item" v-for="type in entityTypes" :key="type.name">
-          <span class="legend-dot" :style="{ background: type.color }"></span>
-          <span class="legend-label">{{ type.name }}</span>
-        </div>
-      </div>
-    </div>
-    
-    <!-- 显示边标签开关 -->
-    <div v-if="graphData" class="edge-labels-toggle">
-      <label class="toggle-switch">
-        <input type="checkbox" v-model="showEdgeLabels" />
-        <span class="slider"></span>
-      </label>
-      <span class="toggle-label">{{ $t('graph.showLabels') }}</span>
+      <ul v-if="entityTypes.length" class="legend">
+        <li v-for="type in entityTypes" :key="type.name">
+          <span :style="{ background: type.color }"></span>{{ typeLabel(type.name) }}
+        </li>
+      </ul>
+
+      <!-- 节点/边详情 -->
+      <aside v-if="selectedItem">
+        <template v-if="selectedItem.type === 'node'">
+          <h3>{{ selectedItem.data.name }}</h3>
+          <p class="note">{{ typeLabel(selectedItem.entityType) }}</p>
+          <p v-if="selectedItem.data.summary">{{ selectedItem.data.summary }}</p>
+        </template>
+        <template v-else-if="selectedItem.data.isSelfLoopGroup">
+          <h3>{{ $t('graph.itself', { name: selectedItem.data.source_name }) }}</h3>
+          <p v-for="(loop, idx) in selectedItem.data.selfLoopEdges" :key="loop.uuid || idx">{{ loop.fact || loop.name }}</p>
+        </template>
+        <template v-else>
+          <h3>{{ selectedItem.data.source_name }} → {{ selectedItem.data.target_name }}</h3>
+          <p>{{ selectedItem.data.fact || selectedItem.data.name }}</p>
+        </template>
+        <button type="button" class="link" @click="selectedItem = null">{{ $t('common.close') }}</button>
+      </aside>
     </div>
   </div>
 </template>
@@ -116,43 +43,26 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick, computed } from 'vue'
 import * as d3 from 'd3'
+import { typeLabel } from '../utils/groups'
 
 const props = defineProps({
   graphData: Object,
-  loading: Boolean,
-  currentPhase: Number,
-  isSimulating: Boolean
+  loading: Boolean
 })
 
-const emit = defineEmits(['refresh', 'toggle-maximize'])
+defineEmits(['refresh', 'close'])
 
 const graphContainer = ref(null)
 const graphSvg = ref(null)
 const selectedItem = ref(null)
-const showEdgeLabels = ref(false) // 默认显示边标签
-const showSimulationFinishedHint = ref(false) // 模拟结束后的提示
-const wasSimulating = ref(false) // 追踪之前是否在模拟中
-
-// 关闭模拟结束提示
-const dismissFinishedHint = () => {
-  showSimulationFinishedHint.value = false
-}
-
-// 监听 isSimulating 变化，检测模拟结束
-watch(() => props.isSimulating, (newValue, oldValue) => {
-  if (wasSimulating.value && !newValue) {
-    // 从模拟中变为非模拟状态，显示结束提示
-    showSimulationFinishedHint.value = true
-  }
-  wasSimulating.value = newValue
-}, { immediate: true })
+const showEdgeLabels = ref(false) // 默认隐藏边标签
 
 // 计算实体类型用于图例
 const entityTypes = computed(() => {
   if (!props.graphData?.nodes) return []
   const typeMap = {}
   // 美观的颜色调色板
-  const colors = ['#FF6B35', '#004E89', '#7B2D8E', '#1A936F', '#C5283D', '#E9724C', '#3498db', '#9b59b6', '#27ae60', '#f39c12']
+  const colors = ['#FF6B35', '#004E89', '#7B2D8E', '#1A936F', '#C5283D', '#E9724C', '#1B659C', '#9b59b6', '#27ae60', '#f39c12']
   
   props.graphData.nodes.forEach(node => {
     const type = node.labels?.find(l => l !== 'Entity') || 'Entity'
@@ -163,10 +73,6 @@ const entityTypes = computed(() => {
   })
   return Object.values(typeMap)
 })
-
-const closeDetailPanel = () => {
-  selectedItem.value = null
-}
 
 let currentSimulation = null
 let linkLabelsRef = null
@@ -429,7 +335,7 @@ const renderGraph = () => {
       linkLabelBg.attr('fill', 'rgba(255,255,255,0.95)')
       linkLabels.attr('fill', '#666')
       // 高亮当前选中的边
-      d3.select(event.target).attr('stroke', '#3498db').attr('stroke-width', 3)
+      d3.select(event.target).attr('stroke', '#1B659C').attr('stroke-width', 3)
       
       selectedItem.value = {
         type: 'edge',
@@ -453,7 +359,7 @@ const renderGraph = () => {
       linkLabelBg.attr('fill', 'rgba(255,255,255,0.95)')
       linkLabels.attr('fill', '#666')
       // 高亮对应的边
-      link.filter(l => l === d).attr('stroke', '#3498db').attr('stroke-width', 3)
+      link.filter(l => l === d).attr('stroke', '#1B659C').attr('stroke-width', 3)
       d3.select(event.target).attr('fill', 'rgba(52, 152, 219, 0.1)')
       
       selectedItem.value = {
@@ -467,13 +373,12 @@ const renderGraph = () => {
     .data(edges)
     .enter().append('text')
     .text(d => d.name)
-    .attr('font-size', '9px')
+    .attr('font-size', '11px')
     .attr('fill', '#666')
     .attr('text-anchor', 'middle')
     .attr('dominant-baseline', 'middle')
     .style('cursor', 'pointer')
     .style('pointer-events', 'all')
-    .style('font-family', 'system-ui, sans-serif')
     .style('display', showEdgeLabels.value ? 'block' : 'none')
     .on('click', (event, d) => {
       event.stopPropagation()
@@ -481,8 +386,8 @@ const renderGraph = () => {
       linkLabelBg.attr('fill', 'rgba(255,255,255,0.95)')
       linkLabels.attr('fill', '#666')
       // 高亮对应的边
-      link.filter(l => l === d).attr('stroke', '#3498db').attr('stroke-width', 3)
-      d3.select(event.target).attr('fill', '#3498db')
+      link.filter(l => l === d).attr('stroke', '#1B659C').attr('stroke-width', 3)
+      d3.select(event.target).attr('fill', '#1B659C')
       
       selectedItem.value = {
         type: 'edge',
@@ -548,10 +453,10 @@ const renderGraph = () => {
       node.attr('stroke', '#fff').attr('stroke-width', 2.5)
       linkGroup.selectAll('path').attr('stroke', '#C0C0C0').attr('stroke-width', 1.5)
       // 高亮选中节点
-      d3.select(event.target).attr('stroke', '#FF5722').attr('stroke-width', 4)
+      d3.select(event.target).attr('stroke', '#A8234A').attr('stroke-width', 4)
       // 高亮与此节点相连的边
       link.filter(l => l.source.id === d.id || l.target.id === d.id)
-        .attr('stroke', '#FF5722')
+        .attr('stroke', '#A8234A')
         .attr('stroke-width', 2.5)
       
       selectedItem.value = {
@@ -576,14 +481,13 @@ const renderGraph = () => {
   const nodeLabels = nodeGroup.selectAll('text')
     .data(nodes)
     .enter().append('text')
-    .text(d => d.name.length > 8 ? d.name.substring(0, 8) + '…' : d.name)
-    .attr('font-size', '11px')
-    .attr('fill', '#333')
+    .text(d => d.name.length > 18 ? d.name.substring(0, 18) + '…' : d.name)
+    .attr('font-size', '13px')
+    .attr('fill', '#1C2736')
     .attr('font-weight', '500')
     .attr('dx', 14)
     .attr('dy', 4)
     .style('pointer-events', 'none')
-    .style('font-family', 'system-ui, sans-serif')
 
   simulation.on('tick', () => {
     // 更新曲线路径
@@ -662,374 +566,87 @@ onUnmounted(() => {
 
 <style scoped>
 .graph-panel {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  background-color: #FAFAFA;
-  background-image: radial-gradient(#D0D0D0 1.5px, transparent 1.5px);
-  background-size: 24px 24px;
-  overflow: hidden;
-}
-
-.panel-header {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  padding: 16px 20px;
-  z-index: 10;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: linear-gradient(to bottom, rgba(255,255,255,0.95), rgba(255,255,255,0));
-  pointer-events: none;
-}
-
-.panel-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #333;
-  pointer-events: auto;
-}
-
-.header-tools {
-  pointer-events: auto;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.tool-btn {
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid #E0E0E0;
-  background: #FFF;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  cursor: pointer;
-  color: #666;
-  transition: all 0.2s;
-  font-size: 13px;
-}
-
-.tool-btn:hover {
-  background: #F5F5F5;
-  color: #000;
-  border-color: #CCC;
-}
-
-.tool-btn .btn-text {
-  font-size: 12px;
-}
-
-.icon-refresh.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-
-.graph-container {
-  width: 100%;
-  height: 100%;
-}
-
-.graph-view, .graph-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.graph-state {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  color: #999;
-}
-
-.empty-icon {
-  font-size: 48px;
-  margin-bottom: 16px;
-  opacity: 0.2;
-}
-
-/* Entity Types Legend - Bottom Left */
-.graph-legend {
-  position: absolute;
-  bottom: 24px;
-  left: 24px;
-  background: rgba(255,255,255,0.95);
-  padding: 12px 16px;
-  border: 1px solid #D9D9D9;
-  z-index: 10;
-}
-
-.legend-title {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: #000;
-  margin-bottom: 10px;
-}
-
-.legend-items {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  max-width: 320px;
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: #555;
-}
-
-.legend-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.legend-label {
-  white-space: nowrap;
-}
-
-/* Edge Labels Toggle - Top Right */
-.edge-labels-toggle {
-  position: absolute;
-  top: 60px;
-  right: 20px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  background: #FFF;
-  padding: 8px 14px;
-  border: 1px solid #E0E0E0;
-  z-index: 10;
-}
-
-.toggle-switch {
-  position: relative;
-  display: inline-block;
-  width: 40px;
-  height: 22px;
-}
-
-.toggle-switch input {
-  opacity: 0;
-  width: 0;
-  height: 0;
-}
-
-.slider {
-  position: absolute;
-  cursor: pointer;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: #E0E0E0;
-  border-radius: 22px;
-  transition: 0.3s;
-}
-
-.slider:before {
-  position: absolute;
-  content: "";
-  height: 16px;
-  width: 16px;
-  left: 3px;
-  bottom: 3px;
-  background-color: white;
-  border-radius: 50%;
-  transition: 0.3s;
-}
-
-input:checked + .slider {
-  background-color: #7B2D8E;
-}
-
-input:checked + .slider:before {
-  transform: translateX(18px);
-}
-
-.toggle-label {
-  font-size: 12px;
-  color: #666;
-}
-
-/* Detail Panel - Right Side */
-.detail-panel {
-  position: absolute;
-  top: 60px;
-  right: 20px;
-  width: 320px;
-  max-height: calc(100% - 100px);
-  background: #FFF;
-  border: 1px solid #D9D9D9;
-  overflow: hidden;
-  font-size: 13px;
-  z-index: 20;
   display: flex;
   flex-direction: column;
+  height: 100%;
 }
 
-.detail-panel-header {
+header {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  padding: 14px 16px;
-  background: #FAFAFA;
-  border-bottom: 1px solid #EEE;
-  flex-shrink: 0;
+  gap: 4px 28px;
+  padding: 14px 24px;
+  border-bottom: 1px solid var(--line);
 }
 
-.detail-title {
-  font-weight: 600;
-  color: #333;
-  font-size: 14px;
+header .note {
+  flex: 1 1 200px;
 }
 
-.detail-type-badge {
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 500;
-  margin-left: auto;
-  margin-right: 12px;
+p {
+  margin-top: 0;
 }
 
-.detail-close {
-  background: none;
-  border: none;
-  font-size: 20px;
-  cursor: pointer;
-  color: #999;
-  line-height: 1;
-  padding: 0;
-  transition: color 0.2s;
-}
-
-.detail-close:hover {
-  color: #333;
-}
-
-.detail-content {
-  padding: 16px;
-  overflow-y: auto;
+.graph-container {
+  position: relative;
   flex: 1;
+  min-height: 0;
 }
 
-.summary-text {
-  line-height: 1.6;
-  color: #444;
-  font-size: 12px;
+svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
-/* Building hint */
-.graph-building-hint {
+.legend {
   position: absolute;
-  bottom: 160px; /* Moved up from 80px */
-  left: 50%;
-  transform: translateX(-50%);
-  background: #000;
-  color: #fff;
-  padding: 10px 20px;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  font-weight: 500;
-  z-index: 100;
+  bottom: 16px;
+  left: 24px;
+  max-width: 340px;
+  background: rgb(255 255 255 / 90%);
+  font-size: 16px;
 }
 
-.memory-icon-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  animation: breathe 2s ease-in-out infinite;
+.legend li {
+  display: inline-block;
+  margin-right: 16px;
 }
 
-.memory-icon {
-  width: 18px;
-  height: 18px;
-  color: #4CAF50;
-}
-
-@keyframes breathe {
-  0%, 100% { opacity: 0.7; transform: scale(1); filter: drop-shadow(0 0 2px rgba(76, 175, 80, 0.3)); }
-  50% { opacity: 1; transform: scale(1.15); filter: drop-shadow(0 0 8px rgba(76, 175, 80, 0.6)); }
-}
-
-/* 模拟结束后的提示样式 */
-.graph-building-hint.finished-hint {
-  background: #000;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.finished-hint .hint-icon-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.finished-hint .hint-icon {
-  width: 18px;
-  height: 18px;
-  color: #FFF;
-}
-
-.finished-hint .hint-text {
-  flex: 1;
-  white-space: nowrap;
-}
-
-.hint-close-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  background: rgba(255, 255, 255, 0.2);
-  border: none;
+.legend span {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 6px;
   border-radius: 50%;
-  cursor: pointer;
-  color: #FFF;
-  transition: all 0.2s;
-  margin-left: 8px;
-  flex-shrink: 0;
 }
 
-.hint-close-btn:hover {
-  background: rgba(255, 255, 255, 0.35);
-  transform: scale(1.1);
+aside {
+  position: absolute;
+  top: 16px;
+  right: 24px;
+  width: min(340px, calc(100% - 48px));
+  max-height: calc(100% - 32px);
+  padding: 16px 20px 18px;
+  overflow-y: auto;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #FFF;
+  font-size: 18px;
 }
 
-/* Loading spinner */
-.loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid #E0E0E0;
-  border-top-color: #7B2D8E;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-  margin: 0 auto 16px;
-}
-
-.detail-name {
-  font-size: 1rem;
-  font-weight: 600;
-}
-
-.detail-name + .summary-text,
-.summary-text + .summary-text {
+aside > * + * {
   margin-top: 10px;
+}
+
+@media (max-width: 900px) {
+  header {
+    padding: 10px 16px;
+  }
+
+  .legend {
+    display: none;
+  }
 }
 </style>
