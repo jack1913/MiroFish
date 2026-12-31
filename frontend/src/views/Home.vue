@@ -61,7 +61,6 @@
     </section>
 
     <section class="results">
-      <img src="../assets/logo/betta.png" alt="" width="230" />
       <p v-if="pendingUpload.readProjectId" class="continue">
         {{ $t('home.documentRead') }}
         <router-link :to="{ name: 'Process', params: { projectId: pendingUpload.readProjectId } }">{{ $t('home.continue') }}</router-link>
@@ -253,21 +252,11 @@ form {
   margin-bottom: var(--s5);
 }
 
-img {
-  display: block;
-  margin: 0 0 36px -8px;
-}
-
 @media (max-width: 900px) {
   .top {
     gap: 22px;
     height: 64px;
     padding: 0 20px;
-  }
-
-  img {
-    width: 150px;
-    margin-bottom: 20px;
   }
 }
 </style>
