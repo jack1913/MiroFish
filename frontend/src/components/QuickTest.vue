@@ -57,6 +57,7 @@
           </table>
         </div>
         <p v-if="result.themes_error" class="wf-problem">{{ $t('test.themesFailed', { error: result.themes_error }) }}</p>
+        <p v-if="result.unsorted" class="wf-muted">{{ $t('step5.unsorted', { count: result.unsorted }) }}</p>
         <p class="wf-muted">{{ $t('test.caution') }}</p>
         <details v-for="(version, index) in result.versions" :key="index" class="answers">
           <summary>{{ $t('test.answers', { letter: LETTERS[index] }) }}</summary>

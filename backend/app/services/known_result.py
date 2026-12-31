@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 from ..utils.llm_client import LLMClient
 from ..utils.locale import get_strict_language_instruction, t
 from ..utils.token_usage import count_tokens
-from .discussion_plan import write_json
+from .discussion_plan import discussion_started_at, write_json
 from .objection_themes import find_themes, reactions, sort_texts
 from .report_evidence import ReportEvidence
 from .simulation_manager import SimulationManager
@@ -83,6 +83,7 @@ def check_known_result(
     folder = os.path.dirname(_path(simulation_id))
     if not os.path.isdir(folder):
         raise LookupError(simulation_id)
+    started_at = discussion_started_at(simulation_id)
     said = reactions(simulation_id)
     if not said:
         raise ValueError(t("api.themesNothingSaid"))
@@ -125,7 +126,8 @@ def check_known_result(
         "not_happened": [themes[i] for i, found in sorted(matched["theme"].items()) if not found],
         "unsorted": len(items) - len(matches),
     }
-    write_json(_path(simulation_id), result)
+    if discussion_started_at(simulation_id) == started_at:
+        write_json(_path(simulation_id), result)
     return result
 
 

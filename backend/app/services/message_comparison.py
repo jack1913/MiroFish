@@ -34,7 +34,8 @@ You are {name}. This is who you are:
 
 You come across the message below. Its author is trying out several versions of it; you see \
 only this one. Everything else, such as rivals, your budget and the moment, is the same in \
-every version.
+every version. If the description above names another price or other terms for the same \
+offer, forget them: what this message says is what applies.
 
 MESSAGE
 {message}
@@ -81,6 +82,10 @@ def _react(llm: LLMClient, person: Dict[str, Any], message: str) -> Dict[str, st
             "decision": decision}
 
 
+def _persona(profile: Dict[str, Any]) -> str:
+    return profile.get("persona") or profile["user_char"]  # Twitter 的文件只有 user_char
+
+
 def run_message_test(
     simulation_id: str, versions: Any, agent_ids: Any, llm: Optional[LLMClient] = None
 ) -> Dict[str, Any]:
@@ -97,9 +102,9 @@ def run_message_test(
     config = manager.get_simulation_config(simulation_id) if os.path.isdir(folder) else None
     if config is None:
         raise LookupError(simulation_id)
-    profiles = manager.get_profiles(simulation_id, platform="reddit")
+    profiles = manager.get_profiles(simulation_id)
     known = {
-        person["agent_id"]: {**person, "persona": profiles[person["agent_id"]]["persona"]}
+        person["agent_id"]: {**person, "persona": _persona(profiles[person["agent_id"]])}
         for person in people_groups({"agent_configs": [
             {**agent, "excluded": False} for agent in config["agent_configs"]]})
         if person["agent_id"] < len(profiles)
@@ -135,9 +140,9 @@ def run_message_test(
                     **{key: person[key] for key in ("agent_id", "name", "stance", "type")}, **reaction})
         if not any(answers):
             raise RuntimeError(str(failure))
-        themes, themes_error = None, None
+        themes, unsorted, themes_error = None, 0, None
         try:
-            themes = _count_objections(llm, answers)
+            themes, unsorted = _count_objections(llm, answers)
         except Exception as error:
             logger.exception("归类反对意见失败")
             themes_error = str(error)
@@ -152,14 +157,15 @@ def run_message_test(
             } for text, given in zip(texts, answers)
         ],
         "themes": themes,
+        "unsorted": unsorted,
         "themes_error": themes_error,
     }
     write_json(_path(simulation_id), result)
     return result
 
 
-def _count_objections(llm: LLMClient, answers: List[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
-    """[{"label", "agent_ids": 每个版本中提出它的人}]；归类时模型看不到版本"""
+def _count_objections(llm: LLMClient, answers: List[List[Dict[str, Any]]]) -> tuple[List[Dict[str, Any]], int]:
+    """[{"label", "agent_ids": 每个版本中提出它的人}]；归类时模型看不到版本。以及没有归类的回答数量"""
     mixed = [(version, answer) for version, given in enumerate(answers) for answer in given]
     random.Random(0).shuffle(mixed)
     texts = [f"{answer['reason']} {answer['missing']}".strip() for _, answer in mixed]
@@ -171,7 +177,7 @@ def _count_objections(llm: LLMClient, answers: List[List[Dict[str, Any]]]) -> Li
                    if version == number and index in themes_of.get(position, []))
             for number in range(len(answers))
         ]} for index, label in enumerate(labels)
-    ]
+    ], len(mixed) - len(themes_of) if labels else 0
 
 
 def read_message_test(simulation_id: str) -> Optional[Dict[str, Any]]:

@@ -4,12 +4,13 @@ Report API路由
 """
 
 import os
+import re
 import threading
 from flask import request, jsonify, send_file
 
 from . import report_bp
 from ..config import Config
-from ..services.report_agent import ReportAgent, ReportManager, ReportStatus
+from ..services.report_agent import ReportAgent, ReportLogger, ReportManager, ReportStatus
 from ..services.simulation_manager import SimulationManager
 from ..services.simulation_runner import SimulationRunner, RunnerStatus
 from ..services.zep_graph_memory_updater import ZepGraphMemoryManager
@@ -71,6 +72,13 @@ def generate_report():
                 "success": False,
                 "error": "force_regenerate must be a JSON boolean",
             }), 400
+        
+        resume_id = data.get('resume_report_id')
+        if resume_id is not None and not (
+            isinstance(resume_id, str) and re.fullmatch(r"report_[0-9a-f]{12}", resume_id)
+        ):
+            # 编号用作文件夹名称
+            return jsonify({"success": False, "error": t('api.reportNotFound', id=resume_id)}), 400
         
         # 获取模拟信息
         manager = SimulationManager()
@@ -155,7 +163,6 @@ def generate_report():
         
         # 提前生成 report_id，以便立即返回给前端
         import uuid
-        resume_id = data.get('resume_report_id')
         report_id = resume_id or f"report_{uuid.uuid4().hex[:12]}"
         
         # Register the background report as a graph reader under the same lock
@@ -211,13 +218,14 @@ def generate_report():
                 }), 409
 
             if resume_id:
-                ReportManager.fail_if_interrupted(resume_id)
                 unfinished = ReportManager.get_report(resume_id)
                 if unfinished is None or unfinished.simulation_id != simulation_id:
                     return jsonify({
                         "success": False,
                         "error": t('api.reportNotFound', id=resume_id)
                     }), 404
+                ReportManager.fail_if_interrupted(resume_id)
+                unfinished = ReportManager.get_report(resume_id)
                 if (
                     unfinished.status != ReportStatus.FAILED
                     or resume_id in get_graph_readers(unfinished.graph_id)
@@ -307,6 +315,8 @@ def generate_report():
                         )
                 except Exception as e:
                     logger.error(f"报告生成失败: {str(e)}")
+                    # 页面从这份日志得知错误，否则会一直等待
+                    ReportLogger(report_id).log_error(str(e), "failed")
                     task_manager.fail_task(task_id, str(e))
                 finally:
                     unregister_graph_reader(report_graph_id, report_id)

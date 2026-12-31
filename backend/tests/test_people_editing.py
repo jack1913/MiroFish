@@ -106,3 +106,18 @@ def test_an_owner_and_their_company_are_two_accounts():
     cast = [_account("Anna Nowak", "female"), _account("Salon Anna Nowak"), _account("Anna", "female")]
 
     assert check_cast(cast, [])["same_name"] == [[2, 0]]
+
+
+def test_people_of_a_past_discussion_stay_even_if_it_looks_ready(cast):
+    (cast / "reddit").mkdir()
+    (cast / "reddit" / "actions.jsonl").write_text("{}\n")
+
+    assert _change(cast)[0] == 400
+
+
+@pytest.mark.parametrize("missing", ["twitter_profiles.csv", "reddit_profiles.json"])
+def test_a_person_on_one_platform_can_be_changed(cast, missing):
+    (cast / missing).unlink()
+
+    assert _change(cast)[0] == 200
+    assert _config(cast)["agent_configs"][1]["stance"] == "opposing"

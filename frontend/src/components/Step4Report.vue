@@ -138,7 +138,14 @@ const applyLog = (log) => {
   if (action === 'section_complete' && details.content) sections.value[index] = details.content
   if (action === 'report_complete') complete.value = true
   // 继续之后，之前的错误不再有效
-  if (action === 'report_resumed') error.value = ''
+  if (action === 'report_resumed') {
+    error.value = ''
+    if (details.from_the_beginning) {
+      outline.value = null
+      sections.value = {}
+      questions.value = {}
+    }
+  }
   if (action === 'error') error.value = details.error || t('common.unknownError')
   if (action === 'tool_call') {
     const question = details.parameters?.interview_topic || details.parameters?.query

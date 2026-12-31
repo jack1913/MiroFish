@@ -1879,18 +1879,19 @@ ANSWER_DIRECTLY_SECONDS = 20
 
 
 def _running_task(simulation_id: str, kind: str):
+    """正在进行的同类工作的编号"""
     for task in TaskManager().list_tasks(kind):
         if task["metadata"].get("simulation_id") == simulation_id and task["status"] in ("pending", "processing"):
             return task["task_id"]
     return None
 
 
-def _paid_work(simulation_id: str, kind: str, action, reuse: bool = True):
+def _paid_work(simulation_id: str, kind: str, action, given=None, reuse: bool = True):
     """
     在后台执行 action。很快完成时直接返回结果，否则返回 202 和 task_id，
     结果通过 /api/graph/task/<task_id> 查询
     
-    reuse: 同样的工作正在进行时等待它，而不是再付费一次
+    reuse: 同样的工作正在进行时等待它，而不是再付费一次；内容（given）不同时拒绝
     """
     tasks = TaskManager()
     finished = threading.Event()
@@ -1898,8 +1899,10 @@ def _paid_work(simulation_id: str, kind: str, action, reuse: bool = True):
     with _paid_work_lock:
         running = _running_task(simulation_id, kind) if reuse else None
         if running:
+            if tasks.get_task(running).metadata["given"] != given:
+                return jsonify({"success": False, "error": t('api.workRunning')}), 409
             return jsonify({"success": True, "data": {"task_id": running}}), 202
-        task_id = tasks.create_task(kind, metadata={"simulation_id": simulation_id})
+        task_id = tasks.create_task(kind, metadata={"simulation_id": simulation_id, "given": given})
     locale = get_locale()
 
     def work():
@@ -1952,7 +1955,7 @@ def compare_messages(simulation_id: str):
         })
     data = request.get_json() or {}
     return _paid_work(simulation_id, "message_test", lambda: message_comparison.run_message_test(
-        simulation_id, data.get('versions'), data.get('agent_ids')))
+        simulation_id, data.get('versions'), data.get('agent_ids')), given=data)
 
 
 @simulation_bp.route('/<simulation_id>/survey', methods=['GET'])
@@ -2042,7 +2045,7 @@ def compare_with_known_result(simulation_id: str):
             (project.simulation_requirement if project else None) or "",
         )
     
-    return _paid_work(simulation_id, "known_result", test)
+    return _paid_work(simulation_id, "known_result", test, given=outcomes)
 
 
 def _excluded_ids(simulation_id: str) -> list[int]:

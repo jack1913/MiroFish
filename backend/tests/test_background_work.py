@@ -106,3 +106,29 @@ def test_a_new_discussion_does_not_show_the_old_survey(folder):  # noqa: F811
     SimulationRunner.cleanup_simulation_logs(folder.name)
 
     assert not (folder / "survey.json").exists()
+
+
+def test_another_request_does_not_get_the_result_of_the_first(folder, monkeypatch):  # noqa: F811
+    release = threading.Event()
+    monkeypatch.setattr(api, "ANSWER_DIRECTLY_SECONDS", 0.05)
+    monkeypatch.setattr(api.message_comparison, "run_message_test", lambda *_: release.wait(10) and {})
+    path = f"/api/simulation/{folder.name}/message-test"
+    first = _call("post", path, versions=["49", "59"], agent_ids=[0])
+    again = _call("post", path, versions=["49", "59"], agent_ids=[0])
+    other = _call("post", path, versions=["99", "109"], agent_ids=[0])
+    release.set()
+
+    assert first[1]["data"] == again[1]["data"]
+    assert other[0] == 409
+
+
+def test_a_survey_of_the_previous_discussion_is_not_kept_for_the_new_one(slow, monkeypatch):
+    folder, release, _ = slow  # noqa: F811
+    runs = iter(["first", "second"])
+    monkeypatch.setattr(SimulationRunner, "get_run_state", classmethod(
+        lambda *_: type("State", (), {"started_at": next(runs)})))
+    _, body = _ask(folder, keep=True)
+    release.set()
+    _wait(body["data"]["task_id"])
+
+    assert not (folder / "survey.json").exists()

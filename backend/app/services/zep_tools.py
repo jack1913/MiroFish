@@ -1367,12 +1367,13 @@ class ZepToolsService:
             interviewed: 本报告已经采访过的人，新选的人会加入其中
         """
         left = random.Random(0).sample(people, len(people))
+        asked = [person for person in people if person["agent_id"] in interviewed]
         chosen: List[Dict[str, Any]] = []
         while left and len(chosen) < count:
             person = min(left, key=lambda p: (
                 interviewed.count(p["agent_id"]),
-                sum(other["stance"] == p["stance"] for other in chosen),
-                sum(other["type"] == p["type"] for other in chosen),
+                sum(other["stance"] == p["stance"] for other in asked + chosen),
+                sum(other["type"] == p["type"] for other in asked + chosen),
             ))
             left.remove(person)
             chosen.append(person)

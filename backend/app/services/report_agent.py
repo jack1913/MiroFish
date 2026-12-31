@@ -23,7 +23,7 @@ from functools import cached_property
 from ..config import Config
 from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
-from ..utils.locale import get_strict_language_instruction, t
+from ..utils.locale import get_locale, get_strict_language_instruction, set_locale, t
 from ..utils.zep_lifecycle import get_graph_readers
 from .discussion_plan import poll_results, write_json
 from .report_evidence import ReportEvidence
@@ -1599,7 +1599,7 @@ class ReportAgent:
         ReportManager.save_unfinished(report_id, {
             "outline": {**outline.to_dict(), "sections": [vars(section) for section in outline.sections]},
             "baseline": self.baseline,
-            "finished": finished, "evidence": self.evidence.progress(),
+            "locale": get_locale(), "finished": finished, "evidence": self.evidence.progress(),
         })
     
     def generate_report(
@@ -1657,7 +1657,12 @@ class ReportAgent:
             self.report_logger = ReportLogger(report_id)
             saved = ReportManager.get_unfinished(report_id) if resume else None
             if resume:
-                self.report_logger.log("report_resumed", "pending", {"message": t('report.resumed')})
+                if saved:
+                    set_locale(saved["locale"])  # 整份报告使用同一种语言
+                else:
+                    ReportManager.delete_chapters(report_id)
+                self.report_logger.log("report_resumed", "pending", {
+                    "message": t('report.resumed'), "from_the_beginning": saved is None})
             self.report_logger.log_start(
                 simulation_id=self.simulation_id,
                 graph_id=self.graph_id,
@@ -2216,6 +2221,14 @@ class ReportManager:
             return None
         with open(cls._unfinished_path(report_id), encoding="utf-8") as f:
             return json.load(f)
+    
+    @classmethod
+    def delete_chapters(cls, report_id: str) -> None:
+        """没有保存进度的旧报告从头撰写；它的章节属于另一份大纲"""
+        folder = cls._get_report_folder(report_id)
+        for name in os.listdir(folder):
+            if re.fullmatch(r"section_\d+\.md|sources\.json|full_report\.md", name):
+                os.remove(os.path.join(folder, name))
     
     @classmethod
     def delete_unfinished(cls, report_id: str) -> None:

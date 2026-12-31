@@ -98,3 +98,27 @@ def test_if_nobody_answers_it_is_an_error(people):
 ])
 def test_requests_that_cannot_work_are_refused(people, payload):
     assert _call("post", f"/api/simulation/{people.name}/message-test", **payload)[0] == 400
+
+
+def test_answers_that_were_not_sorted_are_reported(people):
+    class Forgetful(Model):
+        def chat_json(self, messages, **_):
+            answer = super().chat_json(messages)
+            if "statements" in answer:
+                answer["statements"] = {"1": answer["statements"].get("1", [])}
+            return answer
+
+    result = message_test.run_message_test(people.name, VERSIONS, [0, 1, 2], Forgetful(_react, ["Price"]))
+    assert result["unsorted"] == 4  # asked twice, one answer each time
+
+
+def test_people_on_twitter_alone_can_be_asked(people):
+    from app.services.simulation_manager import SimulationManager
+    manager = SimulationManager()
+    state = manager.get_simulation(people.name)
+    state.enable_reddit = False
+    manager._save_simulation_state(state)
+    (people / "reddit_profiles.json").unlink()
+    (people / "twitter_profiles.csv").write_text("name,user_char\nAnna Nowak,Anna runs a salon.\n")
+
+    assert message_test.run_message_test(people.name, VERSIONS, [0], Model(_react, []))["versions"][0]["counts"]["refuse"] == 1

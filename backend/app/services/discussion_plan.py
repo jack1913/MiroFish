@@ -188,7 +188,9 @@ def change_person(simulation_id: str, agent_id: int, persona: Any, stance: Any) 
     from .oasis_profile_generator import STANCES, user_char
 
     state, config = _load(simulation_id)
-    if state.status != SimulationStatus.READY:
+    folder = os.path.dirname(_config_path(simulation_id))
+    talked = any(os.path.exists(os.path.join(folder, platform, "actions.jsonl")) for platform in ("reddit", "twitter"))
+    if talked or state.status != SimulationStatus.READY:
         raise ValueError(t("api.personHasTalked"))
     if len(find_versions(simulation_id)[1]) > 1:
         raise ValueError(t("api.personHasVersions"))
@@ -199,25 +201,26 @@ def change_person(simulation_id: str, agent_id: int, persona: Any, stance: Any) 
         raise ValueError(t("api.personText", max=MAX_PERSONA_CHARS))
     persona = persona.strip()
 
-    folder = os.path.dirname(_config_path(simulation_id))
+    # 只启用一个平台时，另一个平台的文件不存在
     profiles = SimulationManager().get_profiles(simulation_id, platform="reddit")
-    profile = profiles[agent_id]
-    if stance != agent.get("stance") and persona == profile["persona"].strip():
-        # Agent 按描述行动，只改标签不会有任何作用
-        raise ValueError(t("api.personStanceOnly"))
-    profile["persona"] = persona
-    write_json(os.path.join(folder, "reddit_profiles.json"), profiles)
+    if profiles:
+        if stance != agent.get("stance") and persona == profiles[agent_id]["persona"].strip():
+            # Agent 按描述行动，只改标签不会有任何作用
+            raise ValueError(t("api.personStanceOnly"))
+        profiles[agent_id]["persona"] = persona
+        write_json(os.path.join(folder, "reddit_profiles.json"), profiles)
 
     path = os.path.join(folder, "twitter_profiles.csv")
-    with open(path, encoding="utf-8", newline="") as f:
-        reader = csv.DictReader(f)
-        rows, columns = list(reader), reader.fieldnames
-    rows[agent_id]["user_char"] = user_char(rows[agent_id]["description"], persona)
-    with open(f"{path}.tmp", "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, columns)
-        writer.writeheader()
-        writer.writerows(rows)
-    os.replace(f"{path}.tmp", path)
+    if os.path.exists(path):
+        with open(path, encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            rows, columns = list(reader), reader.fieldnames
+        rows[agent_id]["user_char"] = user_char(rows[agent_id]["description"], persona)
+        with open(f"{path}.tmp", "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(f, columns)
+            writer.writeheader()
+            writer.writerows(rows)
+        os.replace(f"{path}.tmp", path)
 
     agent["stance"] = stance
     write_json(_config_path(simulation_id), config)
@@ -379,6 +382,14 @@ def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
 
 # ----- 调查 -----
 
+def discussion_started_at(simulation_id: str) -> Optional[str]:
+    """用来发现较长的工作进行期间讨论被重新开始：那时的结果属于旧的讨论"""
+    from .simulation_runner import SimulationRunner
+
+    state = SimulationRunner.get_run_state(simulation_id)
+    return state.started_at if state else None
+
+
 def _survey_path(simulation_id: str) -> str:
     return os.path.join(os.path.dirname(_config_path(simulation_id)), "survey.json")
 
@@ -418,6 +429,7 @@ def ask_people(
         options = check_options(question, options)
     elif not isinstance(question, str) or not question.strip():
         raise ValueError(t("api.planQuestionMissing"))
+    started_at = discussion_started_at(simulation_id)
     platform = state.get_default_platform()
     response = SimulationRunner.interview_agents_batch(
         simulation_id=simulation_id,
@@ -465,6 +477,6 @@ def ask_people(
         "question": question.strip(), "options": options, "unsure": t("report.pollUnsure"),
         "answers": answers, "counts": counts, "themes": themes, "themes_error": themes_error,
     }
-    if keep:
+    if keep and discussion_started_at(simulation_id) == started_at:
         write_json(_survey_path(simulation_id), result)
     return result
