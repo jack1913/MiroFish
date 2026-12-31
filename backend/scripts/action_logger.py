@@ -103,8 +103,8 @@ class PlatformActionLogger:
         with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write(json.dumps(entry, ensure_ascii=False) + '\n')
     
-    def log_simulation_end(self, total_rounds: int, total_actions: int):
-        """记录模拟结束"""
+    def log_simulation_end(self, total_rounds: int, total_actions: int, token_limit_reached: bool = False):
+        """记录模拟结束（token_limit_reached: 因达到用户设定的上限而提前结束）"""
         entry = {
             "timestamp": datetime.now().isoformat(),
             "event_type": "simulation_end",
@@ -112,6 +112,8 @@ class PlatformActionLogger:
             "total_rounds": total_rounds,
             "total_actions": total_actions,
         }
+        if token_limit_reached:
+            entry["token_limit_reached"] = True
         
         with open(self.log_path, 'a', encoding='utf-8') as f:
             f.write(json.dumps(entry, ensure_ascii=False) + '\n')

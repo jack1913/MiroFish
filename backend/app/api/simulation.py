@@ -11,7 +11,7 @@ from . import simulation_bp
 from .graph import project_lock
 from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
-from ..services import discussion_plan, objection_themes
+from ..services import cast_check, discussion_plan, objection_themes, run_estimate
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
 from ..services.run_export import export_run
@@ -1443,7 +1443,9 @@ def start_simulation():
             "platform": "parallel",                // 可选: twitter / reddit / parallel (默认)
             "max_rounds": 100,                     // 可选: 最大模拟轮数，用于截断过长的模拟
             "enable_graph_memory_update": false,   // 可选: 是否将Agent活动动态更新到知识图谱记忆
-            "force": false                         // 可选: 强制重新开始（会停止运行中的模拟并清理日志）
+            "force": false,                        // 可选: 强制重新开始（会停止运行中的模拟并清理日志）
+            "resume": false,                       // 可选: 从最后一个完成的轮次继续，保留发言和记忆
+            "ignore_limit": false                  // 可选: 继续时取消 token 上限
         }
 
     关于 force 参数：
@@ -1487,6 +1489,7 @@ def start_simulation():
         max_rounds = data.get('max_rounds')  # 可选：最大模拟轮数
         enable_graph_memory_update = data.get('enable_graph_memory_update', False)  # 可选：是否启用图谱记忆更新
         force = data.get('force', False)  # 可选：强制重新开始
+        resume = data.get('resume', False)  # 可选：从最后一个完成的轮次继续
         if not isinstance(enable_graph_memory_update, bool):
             return jsonify({
                 "success": False,
@@ -1496,6 +1499,11 @@ def start_simulation():
             return jsonify({
                 "success": False,
                 "error": "force must be a JSON boolean",
+            }), 400
+        if not isinstance(resume, bool) or (resume and force):
+            return jsonify({
+                "success": False,
+                "error": "resume must be a JSON boolean and cannot be combined with force",
             }), 400
 
         # 验证 max_rounds 参数
@@ -1530,6 +1538,11 @@ def start_simulation():
             }), 404
 
         force_restarted = False
+        plan = manager.get_simulation_config(simulation_id) or {}
+        # 用户可以选择不把发言写入图谱：这是讨论中最贵的部分
+        write_to_graph = enable_graph_memory_update and plan.get("add_to_graph", True)
+        if resume and data.get('ignore_limit'):
+            discussion_plan.remove_token_limit(simulation_id)
         
         # 智能处理状态：如果准备工作已完成，允许重新启动
         if state.status != SimulationStatus.READY:
@@ -1701,7 +1714,10 @@ def start_simulation():
                     }), 409
                 state = refreshed_state
                 state.graph_id = graph_id
-                graph_id = manager.create_run_graph(state)
+                # 继续讨论时，图谱中已有之前的发言
+                if not (resume and state.run_graph_id):
+                    manager.create_run_graph(state)
+                graph_id = state.run_graph_id
                 logger.info(
                     "启用图谱记忆更新: simulation_id=%s, graph_id=%s",
                     simulation_id,
@@ -1714,14 +1730,15 @@ def start_simulation():
                 simulation_id=simulation_id,
                 platform=platform,
                 max_rounds=max_rounds,
-                enable_graph_memory_update=enable_graph_memory_update,
-                graph_id=graph_id
+                enable_graph_memory_update=write_to_graph,
+                graph_id=graph_id,
+                resume=resume
             )
         
         response_data = run_state.to_dict()
         if max_rounds:
             response_data['max_rounds_applied'] = max_rounds
-        response_data['graph_memory_update_enabled'] = enable_graph_memory_update
+        response_data['graph_memory_update_enabled'] = write_to_graph
         response_data['force_restarted'] = force_restarted
         if enable_graph_memory_update:
             response_data['graph_id'] = graph_id
@@ -1846,7 +1863,9 @@ def save_discussion_plan(simulation_id: str):
         {
             "excluded": [3],                         // 不参加的账号
             "events": [{"round": 5, "poster_agent_id": 0, "content": "..."}],
-            "poll": {"question": "...", "options": ["...", "..."]}   // 或 null
+            "poll": {"question": "...", "options": ["...", "..."]},  // 或 null
+            "add_to_graph": true,                    // 是否把发言写入图谱
+            "token_limit": 500000                    // 或 null
         }
     """
     data = request.get_json() or {}
@@ -1863,6 +1882,8 @@ def save_discussion_plan(simulation_id: str):
         excluded=data.get('excluded') or [],
         events=data.get('events') or [],
         poll=data.get('poll'),
+        add_to_graph=data.get('add_to_graph', True),
+        token_limit=data.get('token_limit'),
         prepare_prompt=optimize_interview_prompt,
     ))
 
@@ -1891,6 +1912,40 @@ def count_objection_themes(simulation_id: str):
     return _plan_response(simulation_id, lambda: objection_themes.count_themes(simulation_id))
 
 
+def _excluded_ids(simulation_id: str) -> list[int]:
+    """查询参数 excluded=1,4：用户刚刚排除、尚未保存的人物"""
+    try:
+        return [int(part) for part in request.args.get('excluded', '').split(',') if part]
+    except ValueError:
+        raise ValueError(t('api.planExcluded'))
+
+
+@simulation_bp.route('/<simulation_id>/estimate', methods=['GET'])
+def estimate_tokens(simulation_id: str):
+    """讨论开始前估计 token 用量: ?rounds=40&excluded=1,4&poll=true&add_to_graph=true"""
+    return _plan_response(simulation_id, lambda: run_estimate.estimate(
+        simulation_id,
+        rounds=request.args.get('rounds', 40, type=int),
+        excluded=_excluded_ids(simulation_id),
+        poll=request.args.get('poll') == 'true',
+        add_to_graph=request.args.get('add_to_graph') != 'false',
+    ))
+
+
+@simulation_bp.route('/<simulation_id>/cast-check', methods=['GET'])
+def check_people(simulation_id: str):
+    """几乎相同或内容空泛的人物: ?excluded=1,4"""
+    def check():
+        manager = SimulationManager()
+        if manager.get_simulation_config(simulation_id) is None:
+            raise LookupError(simulation_id)
+        return cast_check.check_cast(
+            manager.get_profiles(simulation_id, platform='reddit'), _excluded_ids(simulation_id)
+        )
+    
+    return _plan_response(simulation_id, check)
+
+
 @simulation_bp.route('/<simulation_id>/usage', methods=['GET'])
 def get_token_usage(simulation_id: str):
     """每一步使用的 token；阅读文档的部分属于项目，由它的所有模拟共用"""
@@ -1917,6 +1972,7 @@ def ask_people(simulation_id: str):
         options=data.get('options') or [],
         agent_ids=data.get('agent_ids') or [],
         prepare_prompt=optimize_interview_prompt,
+        group_answers=bool(data.get('group_answers')),
     ))
 
 
@@ -1983,7 +2039,7 @@ def get_run_status(simulation_id: str):
         
         return jsonify({
             "success": True,
-            "data": run_state.to_dict()
+            "data": {**run_state.to_dict(), "can_resume": SimulationRunner.can_resume(simulation_id)}
         })
         
     except Exception as e:

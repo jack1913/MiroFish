@@ -29,6 +29,36 @@ THEME_SAMPLE = 200
 BATCH_SIZE = 40
 PARALLEL_BATCHES = 4
 
+ANSWERS_PROMPT = """\
+Below are answers of different people to one question. List the different points they make. \
+Merge points that mean the same. At most {max} themes, the most frequent first.
+
+Each label is a short phrase that a reader understands without the answers, such as \
+"Too expensive for a small salon".
+
+Return JSON: {{"themes": [{{"label": "..."}}]}}
+
+{language}
+
+QUESTION
+{question}
+
+ANSWERS
+{statements}"""
+
+SORT_ANSWERS_PROMPT = """\
+Sort each answer by the points its author makes. Use only the themes in the list. \
+An answer can have several themes, or none.
+
+THEMES
+{themes}
+
+ANSWERS
+{statements}
+
+Return JSON with every answer number and the numbers of its themes, or an empty list: \
+{{"statements": {{"1": [2], "2": []}}}}"""
+
 THEMES_PROMPT = """\
 Below are posts and comments from a discussion. List the different objections in them: \
 reasons against, doubts, complaints and conditions. Merge objections that mean the same. \
@@ -83,17 +113,17 @@ def _signature(said: Dict[str, List[Statement]]) -> str:
     return hashlib.sha256(json.dumps(texts, sort_keys=True).encode()).hexdigest()
 
 
-def _numbered(statements: List[Statement]) -> str:
+def _numbered(texts: List[str]) -> str:
     return "\n".join(
-        f"{number}: {' '.join(s.text.split())[:MAX_STATEMENT_CHARS]}"
-        for number, s in enumerate(statements, 1)
+        f"{number}: {' '.join(text.split())[:MAX_STATEMENT_CHARS]}"
+        for number, text in enumerate(texts, 1)
     )
 
 
-def _find_themes(llm: LLMClient, statements: List[Statement]) -> List[str]:
-    found = llm.chat_json(messages=[{"role": "user", "content": THEMES_PROMPT.format(
+def _find_themes(llm: LLMClient, texts: List[str], prompt: str = THEMES_PROMPT, **values: str) -> List[str]:
+    found = llm.chat_json(messages=[{"role": "user", "content": prompt.format(
         max=MAX_THEMES, language=get_language_instruction(),
-        statements=_numbered(statements[:THEME_SAMPLE]),
+        statements=_numbered(texts[:THEME_SAMPLE]), **values,
     )}], max_attempts=2).get("themes")
     labels = [theme.get("label") for theme in found if isinstance(theme, dict)] if isinstance(found, list) else None
     if labels is None or not all(isinstance(label, str) and label.strip() for label in labels):
@@ -101,9 +131,9 @@ def _find_themes(llm: LLMClient, statements: List[Statement]) -> List[str]:
     return [label.strip() for label in labels[:MAX_THEMES]]
 
 
-def _sort_batch(llm: LLMClient, labels: List[str], batch: List[Statement]) -> List[Optional[List[int]]]:
+def _sort_batch(llm: LLMClient, labels: List[str], batch: List[str], prompt: str) -> List[Optional[List[int]]]:
     """每条发言的主题编号（从 0 开始）；没有可用的回答时为 None"""
-    answer = llm.chat_json(messages=[{"role": "user", "content": SORT_PROMPT.format(
+    answer = llm.chat_json(messages=[{"role": "user", "content": prompt.format(
         themes="\n".join(f"{number}. {label}" for number, label in enumerate(labels, 1)),
         statements=_numbered(batch),
     )}], max_attempts=2).get("statements")
@@ -117,7 +147,9 @@ def _sort_batch(llm: LLMClient, labels: List[str], batch: List[Statement]) -> Li
     return result
 
 
-def _sort(llm: LLMClient, labels: List[str], statements: List[Statement]) -> Dict[int, List[int]]:
+def _sort(
+    llm: LLMClient, labels: List[str], statements: List[str], prompt: str = SORT_PROMPT
+) -> Dict[int, List[int]]:
     """发言在列表中的位置 -> 主题；漏掉的发言会再问一次"""
     sorted_: Dict[int, List[int]] = {}
     failure: Optional[Exception] = None
@@ -126,7 +158,7 @@ def _sort(llm: LLMClient, labels: List[str], statements: List[Statement]) -> Dic
         batches = [left[start:start + BATCH_SIZE] for start in range(0, len(left), BATCH_SIZE)]
         with ThreadPoolExecutor(max_workers=PARALLEL_BATCHES) as pool:
             answers = [
-                pool.submit(copy_context().run, _sort_batch, llm, labels, [statements[i] for i in batch])
+                pool.submit(copy_context().run, _sort_batch, llm, labels, [statements[i] for i in batch], prompt)
                 for batch in batches
             ]
             for batch, answer in zip(batches, answers):
@@ -158,7 +190,7 @@ def count_themes(simulation_id: str, llm: Optional[LLMClient] = None) -> Dict[st
 
     mixed = [(version, statement) for version, statements in said.items() for statement in statements]
     random.Random(0).shuffle(mixed)
-    statements = [statement for _, statement in mixed]
+    statements = [statement.text for _, statement in mixed]
     with count_tokens(os.path.join(SimulationManager.SIMULATION_DATA_DIR, root), "comparison"):
         llm = llm or LLMClient()
         labels = _find_themes(llm, statements)
@@ -182,11 +214,29 @@ def count_themes(simulation_id: str, llm: Optional[LLMClient] = None) -> Dict[st
     result = {
         "signature": _signature(said),
         "themes": themes,
-        "speakers": {version: len({s.author for s in found}) for version, found in said.items()},
+        "speakers": {version: sorted({s.author for s in found}) for version, found in said.items()},
         "unsorted": len(mixed) - len(themes_of) if labels else 0,
     }
     write_json(_themes_path(root), result)
     return _public(result, outdated=False)
+
+
+def group_texts(question: str, texts: Dict[int, str], llm: Optional[LLMClient] = None) -> Dict[str, Any]:
+    """把同一个问题的回答归入主题: {"themes": [{"label", "agent_ids"}], "unsorted": 0}"""
+    agent_ids = list(texts)
+    answers = list(texts.values())
+    if not answers:
+        return {"themes": [], "unsorted": 0}
+    llm = llm or LLMClient()
+    labels = _find_themes(llm, answers, ANSWERS_PROMPT, question=question)
+    themes_of = _sort(llm, labels, answers, SORT_ANSWERS_PROMPT) if labels else {}
+    return {
+        "themes": [
+            {"label": label, "agent_ids": [agent_ids[i] for i in sorted(themes_of) if index in themes_of[i]]}
+            for index, label in enumerate(labels)
+        ],
+        "unsorted": len(answers) - len(themes_of) if labels else 0,
+    }
 
 
 def _public(result: Dict[str, Any], outdated: bool) -> Dict[str, Any]:

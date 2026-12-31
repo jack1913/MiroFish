@@ -29,7 +29,8 @@ def test_report_generation_waits_for_zep_ingestion(monkeypatch):
         report_api,
         "SimulationManager",
         lambda: SimpleNamespace(
-            get_simulation=lambda _simulation_id: simulation
+            get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
         ),
     )
     monkeypatch.setattr(
@@ -70,7 +71,8 @@ def test_active_rerun_does_not_return_a_stale_completed_report(monkeypatch):
         report_api,
         "SimulationManager",
         lambda: SimpleNamespace(
-            get_simulation=lambda _simulation_id: simulation
+            get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
         ),
     )
     monkeypatch.setattr(
@@ -116,7 +118,8 @@ def test_failed_ingestion_cannot_generate_a_report_after_restart(monkeypatch):
         report_api,
         "SimulationManager",
         lambda: SimpleNamespace(
-            get_simulation=lambda _simulation_id: simulation
+            get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
         ),
     )
     monkeypatch.setattr(
@@ -201,14 +204,16 @@ def test_report_reader_lease_blocks_graph_start_and_delete(monkeypatch):
         report_api,
         "SimulationManager",
         lambda: SimpleNamespace(
-            get_simulation=lambda _simulation_id: simulation
+            get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
         ),
     )
     monkeypatch.setattr(
         simulation_api,
         "SimulationManager",
         lambda: SimpleNamespace(
-            get_simulation=lambda _simulation_id: simulation
+            get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
         ),
     )
     monkeypatch.setattr(

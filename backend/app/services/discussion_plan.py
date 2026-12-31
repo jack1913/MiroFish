@@ -13,6 +13,7 @@ import shutil
 from typing import Any, Dict, List, Optional
 
 from ..utils.locale import t
+from ..utils.token_usage import count_tokens
 from .report_evidence import ReportEvidence
 from .simulation_manager import SimulationManager, SimulationState, SimulationStatus
 
@@ -121,6 +122,8 @@ def save_plan(
     events: List[Dict[str, Any]],
     poll: Optional[Dict[str, Any]],
     prepare_prompt=lambda prompt: prompt,
+    add_to_graph: bool = True,
+    token_limit: Optional[int] = None,
 ) -> None:
     """
     保存用户的计划，覆盖之前的计划
@@ -136,6 +139,8 @@ def save_plan(
     if not set(excluded) <= everyone or len(people) < 2:
         raise ValueError(t("api.planExcluded"))
     checked_events = _checked_events(events, people, config)
+    if token_limit is not None and (type(token_limit) is not int or token_limit < 1):
+        raise ValueError(t("api.planTokenLimit"))
 
     if poll:
         options = check_options(poll.get("question"), poll.get("options"))
@@ -157,6 +162,15 @@ def save_plan(
     for agent in agents:
         agent["excluded"] = agent["agent_id"] in excluded
     config["event_config"]["scheduled_events"] = checked_events
+    config["add_to_graph"] = bool(add_to_graph)
+    config["token_limit"] = token_limit
+    write_json(_config_path(simulation_id), config)
+
+
+def remove_token_limit(simulation_id: str) -> None:
+    """讨论因达到上限而结束后，用户决定继续"""
+    _, config = _load(simulation_id)
+    config["token_limit"] = None
     write_json(_config_path(simulation_id), config)
 
 
@@ -264,6 +278,15 @@ def find_versions(simulation_id: str) -> tuple[str, List[SimulationState]]:
     )
 
 
+def people_groups(config: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """参加者及其态度和类型，用来按群体查看结果"""
+    return [
+        {"agent_id": agent["agent_id"], "name": agent["entity_name"],
+         "stance": agent.get("stance"), "type": agent.get("entity_type")}
+        for agent in config.get("agent_configs", []) if not agent.get("excluded")
+    ]
+
+
 def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
     """每个版本的帖子和统计；尚未讨论的版本没有统计"""
     from .report_agent import ReportManager
@@ -283,6 +306,7 @@ def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
             "statistics": evidence.statistics() if evidence.statements else None,
             "poll": poll_results(version.simulation_id),
             "report_id": report.report_id if report else None,
+            "people": people_groups(config),
         })
     return result
 
@@ -295,8 +319,12 @@ def ask_people(
     options: List[str],
     agent_ids: List[int],
     prepare_prompt=lambda prompt: prompt,
+    group_answers: bool = False,
 ) -> Dict[str, Any]:
-    """讨论结束后向账号提问；有选项时统计答案。每个人只在一个平台上回答一次"""
+    """讨论结束后向账号提问；有选项时统计答案。每个人只在一个平台上回答一次
+
+    group_answers: 没有选项时，由模型把回答归入主题，再由程序统计人数
+    """
     from .simulation_runner import SimulationRunner
 
     state, config = _load(simulation_id)
@@ -343,4 +371,10 @@ def ask_people(
             answer["choice"] = t("report.pollUnsure")
         elif answer["choice"] == UNCLEAR:
             answer["choice"] = None
-    return {"answers": answers, "counts": counts}
+    themes = None
+    if group_answers and not options:
+        from .objection_themes import group_texts
+        
+        with count_tokens(os.path.dirname(_config_path(simulation_id)), "questions"):
+            themes = group_texts(question, {a["agent_id"]: a["text"] for a in answers if a["text"]})
+    return {"answers": answers, "counts": counts, "themes": themes}

@@ -61,13 +61,20 @@ def record_response(model: str, response: Any) -> None:
     )
 
 
-def read_usage(folder: "str | os.PathLike[str]") -> List[Dict[str, Any]]:
+def usage_size(folder: "str | os.PathLike[str]") -> int:
+    """Where the next call will be written: the starting point for one run."""
+    path = os.path.join(folder, FILENAME)
+    return os.path.getsize(path) if os.path.exists(path) else 0
+
+
+def read_usage(folder: "str | os.PathLike[str]", start: int = 0) -> List[Dict[str, Any]]:
     """Totals per step and model, in the order in which they were first used."""
     path = os.path.join(folder, FILENAME)
     if not os.path.exists(path):
         return []
     totals: Dict[Tuple[str, str], Dict[str, Any]] = {}
     with open(path, encoding="utf-8") as f:
+        f.seek(start)
         for line in f:
             call = json.loads(line)
             row = totals.setdefault((call["step"], call["model"]), {

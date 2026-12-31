@@ -427,7 +427,7 @@ class ZepGraphMemoryUpdater:
                 raise _DrainDeadlineExceeded(processed_count)
             try:
                 with count_tokens(
-                    os.path.join(Config.OASIS_SIMULATION_DATA_DIR, self.simulation_id), "discussion"
+                    os.path.join(Config.OASIS_SIMULATION_DATA_DIR, self.simulation_id), "graph"
                 ):
                     self.store.add_texts(
                         self.graph_id,

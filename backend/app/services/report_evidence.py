@@ -85,6 +85,7 @@ class ReportEvidence:
         self.unsupported_figures: List[str] = []
         self.statements: Dict[str, Statement] = {}
         self._interview_count = 0
+        self._cite_interviews = True
         self._number_statements()
 
     @classmethod
@@ -191,8 +192,21 @@ class ReportEvidence:
 
     # ----- checking -----
 
-    def check(self, text: str) -> str:
-        """Replace cited numbers with stored text and unmark words nobody wrote."""
+    def sources(self) -> Dict[str, Dict]:
+        """Every statement by its number, so that a reader can open what a report cites."""
+        return {
+            s.number: {
+                "author": s.author, "text": s.text, "kind": s.kind, "round": s.round_num,
+                "replies_to": s.replies_to, "likes": s.likes,
+            } for s in self.statements.values()
+        }
+
+    def check(self, text: str, cite_interviews: bool = True) -> str:
+        """Replace cited numbers with stored text and unmark words nobody wrote.
+
+        cite_interviews: keep numbers such as I3. Only a report stores its interviews.
+        """
+        self._cite_interviews = cite_interviews
         paragraphs = []
         for block in re.split(r"\n{2,}", text.strip()):
             lines = block.split("\n")
@@ -234,7 +248,11 @@ class ReportEvidence:
             self.unsupported_quotes += 1
             return _INLINE_QUOTE.sub(lambda m: next(filter(None, m.groups())), content)
         passage = re.sub(r"\s+", " ", passage).strip()
-        return f'> "{passage}"\n> — {statement.source()}'
+        number = f" [{statement.number}]" if self._citable(statement.number) else ""
+        return f'> "{passage}"\n> — {statement.source()}{number}'
+
+    def _citable(self, number: str) -> bool:
+        return number in self.statements and (self._cite_interviews or number.startswith("P"))
 
     def _check_prose(self, text: str) -> str:
         def check(match: re.Match) -> str:
@@ -249,11 +267,7 @@ class ReportEvidence:
             return passage
 
         def keep_posts(match: re.Match) -> str:
-            # Posts can be looked up in the export; interview numbers cannot.
-            numbers = [
-                number for number in _NUMBER.findall(match.group(1))
-                if number in self.statements and number.startswith("P")
-            ]
+            numbers = [number for number in _NUMBER.findall(match.group(1)) if self._citable(number)]
             return f" [{', '.join(numbers)}]" if numbers else ""
 
         return _INLINE_QUOTE.sub(check, _CITATION.sub(keep_posts, text))

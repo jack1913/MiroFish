@@ -4,6 +4,8 @@ from oasis.social_agent.agent import SocialAgent
 from oasis.social_platform.platform_utils import PlatformUtils
 from oasis.social_platform.typing import ActionType
 
+from account_memory import limit_memory
+
 INTERVIEW_INSTRUCTION = (
     "You are the person or organization described below. Answer the question in "
     "your own words, from this description and from what you saw, wrote and did in "
@@ -132,3 +134,4 @@ def apply_oasis_fixes() -> None:
     PlatformUtils._rating = _rating
     PlatformUtils._add_comments_to_posts = _add_comments_to_posts
     SocialAgent.perform_interview = _perform_interview
+    limit_memory(SocialAgent)

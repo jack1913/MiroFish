@@ -5,6 +5,19 @@ import os
 
 # "discussion" while the rounds run; afterwards each command names its own step.
 step = "discussion"
+# Where this run begins in the file, which also holds earlier runs.
+first_byte = 0
+
+
+def limit_reached(limit, folder: str) -> bool:
+    """Whether this run, including what the app wrote to the graph, used up its limit."""
+    path = os.path.join(folder, "token_usage.jsonl")
+    if not limit or not os.path.exists(path):
+        return False
+    with open(path, encoding="utf-8") as f:
+        f.seek(first_byte)
+        calls = [json.loads(line) for line in f]
+    return sum((call["input"] or 0) + (call["output"] or 0) for call in calls) >= limit
 
 
 def log_tokens(model, folder: str):

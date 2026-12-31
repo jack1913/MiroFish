@@ -86,7 +86,7 @@ def test_people_are_counted_not_posts(versions):
     assert [s["text"] for s in price["versions"][original]["statements"]] == [
         "The price is too high", "Again: that price!"]
     assert price["versions"][copy]["statements"][0]["name"] == "Piotr Maj"
-    assert result["speakers"] == {original: 2, copy: 2}
+    assert result["speakers"] == {original: ["Ewa Lis", "Piotr Maj"], copy: ["Ewa Lis", "Piotr Maj"]}
     assert result["unsorted"] == 0
 
 
@@ -165,3 +165,10 @@ def test_the_counts_are_kept_until_someone_says_more(versions, monkeypatch):
 def test_nothing_to_count_is_refused(original):
     assert _call("post", original, "themes")[0] == 400
     assert _call("post", "sim_missing", "themes")[0] == 404
+
+
+def test_open_answers_are_grouped_and_linked_to_the_people():
+    result = objection_themes.group_texts("Why did it fail?", {4: "the price", 7: "no trust", 9: "price and trust"}, Sorter())
+
+    assert [theme["agent_ids"] for theme in result["themes"]] == [[4, 9], [7, 9]]
+    assert result["unsorted"] == 0

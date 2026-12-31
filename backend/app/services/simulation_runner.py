@@ -3,6 +3,7 @@ OASIS模拟运行器
 在后台运行模拟并记录每个Agent的动作，支持实时状态监控
 """
 
+import glob
 import os
 import sys
 import json
@@ -21,6 +22,7 @@ from queue import Queue
 from ..config import Config
 from ..utils.logger import get_logger
 from ..utils.locale import DEFAULT_LOCALE, get_locale, set_locale, t
+from ..utils.token_usage import usage_size
 from .zep_graph_memory_updater import ZepGraphMemoryManager
 from .simulation_ipc import SimulationIPCClient, CommandType, IPCResponse
 
@@ -138,6 +140,11 @@ class SimulationRunState:
     failed_turns: int = 0
     last_turn_error: Optional[str] = None
     
+    # 本次讨论在 token_usage.jsonl 中的起始位置；文件里还有更早的讨论
+    usage_offset: Optional[int] = None
+    # 因达到用户设定的 token 上限而提前结束
+    token_limit_reached: bool = False
+    
     # 平台完成状态（通过检测 actions.jsonl 中的 simulation_end 事件）
     twitter_completed: bool = False
     reddit_completed: bool = False
@@ -197,6 +204,8 @@ class SimulationRunState:
             "turns": self.turns,
             "failed_turns": self.failed_turns,
             "last_turn_error": self.last_turn_error,
+            "usage_offset": self.usage_offset,
+            "token_limit_reached": self.token_limit_reached,
             "started_at": self.started_at,
             "updated_at": self.updated_at,
             "completed_at": self.completed_at,
@@ -306,6 +315,67 @@ class SimulationRunner:
         state = cls._load_run_state(simulation_id)
         if state:
             cls._run_states[simulation_id] = state
+            cls._fail_if_interrupted(state)
+        return state
+    
+    @classmethod
+    def _fail_if_interrupted(cls, state: SimulationRunState) -> None:
+        """刚从文件读取的状态仍是"运行中"：启动它的服务器已经停止，没有人再更新它"""
+        if state.runner_status not in {
+            RunnerStatus.STARTING, RunnerStatus.RUNNING, RunnerStatus.PAUSED, RunnerStatus.STOPPING,
+        }:
+            return
+        if state.process_pid:
+            try:
+                os.kill(state.process_pid, 0)
+                return  # 讨论仍在进行，不能同时运行两个
+            except OSError:
+                pass
+        state.runner_status = RunnerStatus.FAILED
+        state.twitter_running = state.reddit_running = False
+        state.error = t("api.simulationInterrupted")
+        cls._save_run_state(state)
+        cls._sync_simulation_status(state.simulation_id, RunnerStatus.FAILED, state.error)
+    
+    @classmethod
+    def _checkpoint(cls, simulation_id: str, platform: str) -> Optional[Dict[str, Any]]:
+        path = os.path.join(cls.RUN_STATE_DIR, simulation_id, f"checkpoint_{platform}.json")
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    
+    @classmethod
+    def can_resume(cls, simulation_id: str) -> bool:
+        """至少有一个平台完成过一轮，且讨论已经不在运行"""
+        state = cls.get_run_state(simulation_id)
+        folder = os.path.join(cls.RUN_STATE_DIR, simulation_id)
+        return (
+            state is not None
+            and state.runner_status in {RunnerStatus.COMPLETED, RunnerStatus.STOPPED, RunnerStatus.FAILED}
+            and any(os.path.exists(os.path.join(folder, f"checkpoint_{name}.json"))
+                    for name in ("twitter", "reddit"))
+        )
+    
+    @classmethod
+    def _rewind(cls, simulation_id: str, previous: SimulationRunState) -> SimulationRunState:
+        """删除未完成的轮次的日志，并按剩下的日志重新统计"""
+        state = SimulationRunState(
+            simulation_id=simulation_id,
+            runner_status=RunnerStatus.STARTING,
+            total_rounds=previous.total_rounds,
+            total_simulation_hours=previous.total_simulation_hours,
+            started_at=previous.started_at,
+            usage_offset=previous.usage_offset,
+        )
+        for platform in ("twitter", "reddit"):
+            log_path = os.path.join(cls.RUN_STATE_DIR, simulation_id, platform, "actions.jsonl")
+            if not os.path.exists(log_path):
+                continue
+            saved = cls._checkpoint(simulation_id, platform)
+            with open(log_path, "r+b") as f:
+                f.truncate(saved["log_size"] if saved else 0)
+            cls._read_action_log(log_path, 0, state, platform)
         return state
     
     @classmethod
@@ -340,6 +410,8 @@ class SimulationRunner:
                 turns=data.get("turns", 0),
                 failed_turns=data.get("failed_turns", 0),
                 last_turn_error=data.get("last_turn_error"),
+                usage_offset=data.get("usage_offset"),
+                token_limit_reached=data.get("token_limit_reached", False),
                 started_at=data.get("started_at"),
                 updated_at=data.get("updated_at", datetime.now().isoformat()),
                 completed_at=data.get("completed_at"),
@@ -388,7 +460,8 @@ class SimulationRunner:
         platform: str = "parallel",  # twitter / reddit / parallel
         max_rounds: int = None,  # 最大模拟轮数（可选，用于截断过长的模拟）
         enable_graph_memory_update: bool = False,  # 是否将活动更新到图谱
-        graph_id: str = None  # 图谱ID（启用图谱更新时必需）
+        graph_id: str = None,  # 图谱ID（启用图谱更新时必需）
+        resume: bool = False  # 从最后一个完成的轮次继续，保留已有的发言和记忆
     ) -> SimulationRunState:
         """
         启动模拟
@@ -413,6 +486,10 @@ class SimulationRunner:
         with open(config_path, 'r', encoding='utf-8') as f:
             config = json.load(f)
         
+        previous = cls.get_run_state(simulation_id) if resume else None
+        if resume and (platform != "parallel" or not cls.can_resume(simulation_id)):
+            raise ValueError(t("api.nothingToResume"))
+        
         # 初始化运行状态
         time_config = config.get("time_config", {})
         total_hours = time_config.get("total_simulation_hours", 72)
@@ -432,9 +509,13 @@ class SimulationRunner:
             total_rounds=total_rounds,
             total_simulation_hours=total_hours,
             started_at=datetime.now().isoformat(),
+            usage_offset=usage_size(sim_dir),
         )
         
         cls.close_idle_environment(simulation_id)
+        if previous:
+            max_rounds = previous.total_rounds
+            state = cls._rewind(simulation_id, previous)
 
         # Atomically claim this simulation ID. The expensive updater/process
         # startup happens after releasing the lock, while the persisted
@@ -547,6 +628,11 @@ class SimulationRunner:
             # 如果指定了最大轮数，添加到命令行参数
             if max_rounds is not None and max_rounds > 0:
                 cmd.extend(["--max-rounds", str(max_rounds)])
+            
+            if platform == "parallel":
+                cmd.extend(["--usage-offset", str(state.usage_offset or 0)])
+            if previous:
+                cmd.append("--resume")
             
             # 创建主日志文件，避免 stdout/stderr 管道缓冲区满导致进程阻塞
             main_log_path = os.path.join(sim_dir, "simulation.log")
@@ -907,6 +993,8 @@ class SimulationRunner:
                                 
                                 # 检测 simulation_end 事件，标记平台已完成
                                 if event_type == "simulation_end":
+                                    if action_data.get("token_limit_reached"):
+                                        state.token_limit_reached = True
                                     if platform == "twitter":
                                         state.twitter_completed = True
                                         state.twitter_running = False
@@ -1547,6 +1635,7 @@ class SimulationRunner:
             "env_status.json",        # 环境状态文件
             "poll_before.json",       # 讨论前后同一问题的回答
             "poll_after.json",
+            *(os.path.basename(path) for path in glob.glob(os.path.join(sim_dir, "checkpoint_*"))),
         ]
         
         # 要删除的目录列表（包含动作日志）

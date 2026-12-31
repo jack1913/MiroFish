@@ -61,7 +61,7 @@ def test_a_cited_statement_is_printed_with_its_author():
     text = _evidence().check("She is clear about it.\n\n> [P2]\n\nThat is all.")
 
     assert '> "Not for me. I rent one chair, and January is empty."' in text
-    assert "Ewa Lis" in text and "[P2]" not in text
+    assert text.splitlines()[3].endswith("[P2]") and "Ewa Lis" in text
     assert text.endswith("That is all.")
 
 
@@ -173,4 +173,15 @@ def test_references_in_a_sentence_stay_only_when_they_exist():
 def test_a_block_quote_may_cite_several_statements():
     text = _evidence().check('> "Ask for a yearly price first." [P1, P3]')
 
-    assert text == '> "Ask for a yearly price first."\n> — ' + _evidence().statements["P3"].source()
+    assert text == '> "Ask for a yearly price first."\n> — ' + _evidence().statements["P3"].source() + " [P3]"
+
+
+def test_a_report_can_cite_an_interview_but_an_answer_in_the_chat_cannot():
+    evidence = _evidence()
+    evidence.add_interview("Ewa Lis", "I would leave in January.")
+
+    assert "[I1]" in evidence.check("She would leave [I1].")
+    assert evidence.check("She would leave [I1].", cite_interviews=False) == "She would leave."
+    assert "[I1]" not in evidence.check("> [I1]", cite_interviews=False)
+    assert evidence.sources()["I1"]["text"] == "I would leave in January."
+    assert evidence.sources()["P2"]["replies_to"] == "Anna Nowak"

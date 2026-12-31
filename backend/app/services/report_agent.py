@@ -1742,6 +1742,7 @@ class ReportAgent:
 
                 # 保存章节
                 ReportManager.save_section(report_id, section_num, section)
+                ReportManager.save_sources(report_id, self.evidence.sources())
                 completed_section_titles.append(section.title)
 
                 # 记录章节完成日志
@@ -1911,7 +1912,7 @@ class ReportAgent:
                 clean_response = ReportAgent._strip_fake_tool_results(clean_response)
                 
                 return {
-                    "response": self.evidence.check(clean_response),
+                    "response": self.evidence.check(clean_response, cite_interviews=False),
                     "tool_calls": tool_calls_made,
                     "sources": [tc.get("parameters", {}).get("query", "") for tc in tool_calls_made]
                 }
@@ -1952,7 +1953,7 @@ class ReportAgent:
         clean_response = ReportAgent._strip_fake_tool_results(clean_response)
         
         return {
-            "response": self.evidence.check(clean_response),
+            "response": self.evidence.check(clean_response, cite_interviews=False),
             "tool_calls": tool_calls_made,
             "sources": [tc.get("parameters", {}).get("query", "") for tc in tool_calls_made]
         }
@@ -2170,6 +2171,21 @@ class ReportManager:
             json.dump(outline.to_dict(), f, ensure_ascii=False, indent=2)
         
         logger.info(t('report.outlineSaved', reportId=report_id))
+    
+    @classmethod
+    def save_sources(cls, report_id: str, sources: Dict[str, Dict[str, Any]]) -> None:
+        """保存报告引用的发言和采访；重新讨论后编号会改变，因此报告保留自己的一份"""
+        with open(os.path.join(cls._ensure_report_folder(report_id), "sources.json"), "w", encoding="utf-8") as f:
+            json.dump(sources, f, ensure_ascii=False)
+    
+    @classmethod
+    def get_sources(cls, report_id: str) -> Dict[str, Dict[str, Any]]:
+        """较早的报告没有这个文件，返回空字典"""
+        path = os.path.join(cls._get_report_folder(report_id), "sources.json")
+        if not os.path.exists(path):
+            return {}
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
     
     @classmethod
     def save_section(

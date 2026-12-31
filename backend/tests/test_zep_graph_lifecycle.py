@@ -296,6 +296,9 @@ def test_graph_reset_and_memory_start_cannot_cross_between_delete_and_clear(
         def get_simulation(self, _simulation_id):
             return simulation
 
+        def get_simulation_config(self, _simulation_id):
+            return {}
+
     monkeypatch.setattr(graph_api, "GraphBuilderService", Builder)
     monkeypatch.setattr(
         graph_api.ProjectManager,

@@ -723,6 +723,14 @@ def get_report_progress(report_id: str):
         }), 500
 
 
+@report_bp.route('/<report_id>/sources', methods=['GET'])
+def get_report_sources(report_id: str):
+    """报告引用的编号对应的发言和采访: {"P12": {"author": "...", "text": "..."}}"""
+    if not ReportManager.get_report(report_id):
+        return jsonify({"success": False, "error": t('api.reportNotFound', id=report_id)}), 404
+    return jsonify({"success": True, "data": ReportManager.get_sources(report_id)})
+
+
 @report_bp.route('/<report_id>/sections', methods=['GET'])
 def get_report_sections(report_id: str):
     """

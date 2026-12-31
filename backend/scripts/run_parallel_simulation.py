@@ -173,6 +173,7 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+import checkpoint  # noqa: E402
 import token_log  # noqa: E402
 from oasis_fixes import apply_oasis_fixes, set_account_names  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
@@ -1126,6 +1127,22 @@ async def ask_poll(env, config: Dict[str, Any], simulation_dir: str, platform: s
         json.dump(answers, f, ensure_ascii=False, indent=2)
 
 
+def introduce_accounts(env, config: Dict[str, Any]) -> None:
+    """文档中有关系的账号从一开始就互相关注；直接写入数据库，因为这不是讨论中的动作"""
+    platform = env.platform
+    now = datetime.now() if platform.recsys_type.value == "reddit" else 0
+    for pair in config.get("relationships", []):
+        for follower, followee in (pair["accounts"], reversed(pair["accounts"])):
+            platform.db_cursor.execute(
+                "INSERT INTO follow (follower_id, followee_id, created_at) VALUES (?, ?, ?)",
+                (follower, followee, now))
+            platform.db_cursor.execute(
+                "UPDATE user SET num_followings = num_followings + 1 WHERE user_id = ?", (follower,))
+            platform.db_cursor.execute(
+                "UPDATE user SET num_followers = num_followers + 1 WHERE user_id = ?", (followee,))
+    platform.db.commit()
+
+
 async def publish_opening_posts(
     env,
     config: Dict[str, Any],
@@ -1166,7 +1183,8 @@ async def run_twitter_simulation(
     simulation_dir: str,
     action_logger: Optional[PlatformActionLogger] = None,
     main_logger: Optional[SimulationLogManager] = None,
-    max_rounds: Optional[int] = None
+    max_rounds: Optional[int] = None,
+    resume: bool = False
 ) -> PlatformSimulation:
     """运行Twitter模拟
     
@@ -1214,6 +1232,7 @@ async def run_twitter_simulation(
     db_path = os.path.join(simulation_dir, "twitter_simulation.db")
     if os.path.exists(db_path):
         os.remove(db_path)
+    saved = checkpoint.load(simulation_dir, "twitter", db_path) if resume else None
     
     result.env = oasis.make(
         agent_graph=result.agent_graph,
@@ -1229,11 +1248,17 @@ async def run_twitter_simulation(
         action_logger.log_simulation_start(config)
     
     set_account_names(agent_names)
-    await ask_poll(result.env, config, simulation_dir, "twitter", "before")
-    last_rowid, total_actions = await publish_opening_posts(
-        result.env, config, db_path, agent_names, action_logger
-    )
-    log_info(f"已发布 {total_actions} 条初始帖子")
+    if saved:
+        checkpoint.restore(result.env, saved)
+        last_rowid, total_actions = saved["last_rowid"], saved["total_actions"]
+        log_info(f"从第 {saved['round']} 轮之后继续")
+    else:
+        introduce_accounts(result.env, config)
+        await ask_poll(result.env, config, simulation_dir, "twitter", "before")
+        last_rowid, total_actions = await publish_opening_posts(
+            result.env, config, db_path, agent_names, action_logger
+        )
+        log_info(f"已发布 {total_actions} 条初始帖子")
     turn_counter = TurnCounter(result.agent_graph)
     
     # 主模拟循环
@@ -1250,12 +1275,24 @@ async def run_twitter_simulation(
             log_info(f"轮数已截断: {original_rounds} -> {total_rounds} (max_rounds={max_rounds})")
     
     start_time = datetime.now()
+    token_limit_reached = False
     
-    for round_num in range(total_rounds):
+    def save_round():
+        checkpoint.save(
+            simulation_dir, "twitter", result.env, action_logger and action_logger.log_path,
+            round=round_num + 1, last_rowid=last_rowid, total_actions=total_actions,
+        )
+    
+    for round_num in range(saved["round"] if saved else 0, total_rounds):
         # 检查是否收到退出信号
         if _shutdown_event and _shutdown_event.is_set():
             if main_logger:
                 main_logger.info(f"收到退出信号，在第 {round_num + 1} 轮停止模拟")
+            break
+        
+        if token_log.limit_reached(config.get("token_limit"), simulation_dir):
+            log_info(f"达到 token 上限，在第 {round_num} 轮后结束讨论")
+            token_limit_reached = True
             break
         
         simulated_day, simulated_hour = simulated_time(time_config, round_num)
@@ -1280,6 +1317,7 @@ async def run_twitter_simulation(
             # 没有活跃agent时也记录round结束（actions_count=0）
             if action_logger:
                 action_logger.log_round_end(round_num + 1, 0)
+            save_round()
             continue
         
         await result.env.step(actions)
@@ -1304,17 +1342,20 @@ async def run_twitter_simulation(
         
         if action_logger:
             action_logger.log_round_end(round_num + 1, round_action_count, turn_counter.take())
+        save_round()
         
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
     
-    await ask_poll(result.env, config, simulation_dir, "twitter", "after")
+    # 讨论结束后恢复（为了再次提问）时，保留已有的回答
+    if not (saved and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
+        await ask_poll(result.env, config, simulation_dir, "twitter", "after")
     
     # 注意：不关闭环境，保留给Interview使用
     
     if action_logger:
-        action_logger.log_simulation_end(total_rounds, total_actions)
+        action_logger.log_simulation_end(total_rounds, total_actions, token_limit_reached)
     
     result.total_actions = total_actions
     elapsed = (datetime.now() - start_time).total_seconds()
@@ -1328,7 +1369,8 @@ async def run_reddit_simulation(
     simulation_dir: str,
     action_logger: Optional[PlatformActionLogger] = None,
     main_logger: Optional[SimulationLogManager] = None,
-    max_rounds: Optional[int] = None
+    max_rounds: Optional[int] = None,
+    resume: bool = False
 ) -> PlatformSimulation:
     """运行Reddit模拟
     
@@ -1375,6 +1417,7 @@ async def run_reddit_simulation(
     db_path = os.path.join(simulation_dir, "reddit_simulation.db")
     if os.path.exists(db_path):
         os.remove(db_path)
+    saved = checkpoint.load(simulation_dir, "reddit", db_path) if resume else None
     
     result.env = oasis.make(
         agent_graph=result.agent_graph,
@@ -1390,11 +1433,17 @@ async def run_reddit_simulation(
         action_logger.log_simulation_start(config)
     
     set_account_names(agent_names)
-    await ask_poll(result.env, config, simulation_dir, "reddit", "before")
-    last_rowid, total_actions = await publish_opening_posts(
-        result.env, config, db_path, agent_names, action_logger
-    )
-    log_info(f"已发布 {total_actions} 条初始帖子")
+    if saved:
+        checkpoint.restore(result.env, saved)
+        last_rowid, total_actions = saved["last_rowid"], saved["total_actions"]
+        log_info(f"从第 {saved['round']} 轮之后继续")
+    else:
+        introduce_accounts(result.env, config)
+        await ask_poll(result.env, config, simulation_dir, "reddit", "before")
+        last_rowid, total_actions = await publish_opening_posts(
+            result.env, config, db_path, agent_names, action_logger
+        )
+        log_info(f"已发布 {total_actions} 条初始帖子")
     turn_counter = TurnCounter(result.agent_graph)
     
     # 主模拟循环
@@ -1411,12 +1460,24 @@ async def run_reddit_simulation(
             log_info(f"轮数已截断: {original_rounds} -> {total_rounds} (max_rounds={max_rounds})")
     
     start_time = datetime.now()
+    token_limit_reached = False
     
-    for round_num in range(total_rounds):
+    def save_round():
+        checkpoint.save(
+            simulation_dir, "reddit", result.env, action_logger and action_logger.log_path,
+            round=round_num + 1, last_rowid=last_rowid, total_actions=total_actions,
+        )
+    
+    for round_num in range(saved["round"] if saved else 0, total_rounds):
         # 检查是否收到退出信号
         if _shutdown_event and _shutdown_event.is_set():
             if main_logger:
                 main_logger.info(f"收到退出信号，在第 {round_num + 1} 轮停止模拟")
+            break
+        
+        if token_log.limit_reached(config.get("token_limit"), simulation_dir):
+            log_info(f"达到 token 上限，在第 {round_num} 轮后结束讨论")
+            token_limit_reached = True
             break
         
         simulated_day, simulated_hour = simulated_time(time_config, round_num)
@@ -1441,6 +1502,7 @@ async def run_reddit_simulation(
             # 没有活跃agent时也记录round结束（actions_count=0）
             if action_logger:
                 action_logger.log_round_end(round_num + 1, 0)
+            save_round()
             continue
         
         await result.env.step(actions)
@@ -1465,17 +1527,20 @@ async def run_reddit_simulation(
         
         if action_logger:
             action_logger.log_round_end(round_num + 1, round_action_count, turn_counter.take())
+        save_round()
         
         if (round_num + 1) % 20 == 0:
             progress = (round_num + 1) / total_rounds * 100
             log_info(f"Day {simulated_day}, {simulated_hour:02d}:00 - Round {round_num + 1}/{total_rounds} ({progress:.1f}%)")
     
-    await ask_poll(result.env, config, simulation_dir, "reddit", "after")
+    # 讨论结束后恢复（为了再次提问）时，保留已有的回答
+    if not (saved and os.path.exists(os.path.join(simulation_dir, "poll_after.json"))):
+        await ask_poll(result.env, config, simulation_dir, "reddit", "after")
     
     # 注意：不关闭环境，保留给Interview使用
     
     if action_logger:
-        action_logger.log_simulation_end(total_rounds, total_actions)
+        action_logger.log_simulation_end(total_rounds, total_actions, token_limit_reached)
     
     result.total_actions = total_actions
     elapsed = (datetime.now() - start_time).total_seconds()
@@ -1515,7 +1580,20 @@ async def main():
         help='模拟完成后立即关闭环境，不进入等待命令模式'
     )
     
+    parser.add_argument(
+        '--resume',
+        action='store_true',
+        help='从最后一个完成的轮次继续'
+    )
+    parser.add_argument(
+        '--usage-offset',
+        type=int,
+        default=0,
+        help='本次运行在 token_usage.jsonl 中的起始位置（字节），用于计算上限'
+    )
+    
     args = parser.parse_args()
+    token_log.first_byte = args.usage_offset
     
     # 在 main 函数开始时创建 shutdown 事件，确保整个程序都能响应退出信号
     global _shutdown_event
@@ -1572,14 +1650,14 @@ async def main():
     reddit_result: Optional[PlatformSimulation] = None
     
     if args.twitter_only:
-        twitter_result = await run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds)
+        twitter_result = await run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume)
     elif args.reddit_only:
-        reddit_result = await run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds)
+        reddit_result = await run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume)
     else:
         # 并行运行（每个平台使用独立的日志记录器）
         results = await asyncio.gather(
-            run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds),
-            run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds),
+            run_twitter_simulation(config, simulation_dir, twitter_logger, log_manager, args.max_rounds, args.resume),
+            run_reddit_simulation(config, simulation_dir, reddit_logger, log_manager, args.max_rounds, args.resume),
         )
         twitter_result, reddit_result = results
     

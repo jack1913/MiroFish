@@ -82,6 +82,18 @@ class AgentActivityConfig:
     influence_weight: float = 1.0
 
 
+def find_relationships(entities: List[EntityNode]) -> List[Dict[str, Any]]:
+    """两个账号之间的图谱关系，每对只取第一条；账号编号是实体的序号"""
+    ids = {entity.uuid: index for index, entity in enumerate(entities)}
+    found: Dict[tuple, str] = {}
+    for index, entity in enumerate(entities):
+        for edge in entity.related_edges:
+            other = ids.get(edge.get("target_node_uuid") or edge.get("source_node_uuid"))
+            if other is not None and other != index:
+                found.setdefault((min(index, other), max(index, other)), edge["fact"])
+    return [{"accounts": list(pair), "fact": fact} for pair, fact in found.items()]
+
+
 @dataclass  
 class TimeSimulationConfig:
     """时间模拟配置（基于中国人作息习惯）"""
@@ -167,6 +179,9 @@ class SimulationParameters:
     twitter_config: Optional[PlatformConfig] = None
     reddit_config: Optional[PlatformConfig] = None
     
+    # 文档中有关系的账号: {"accounts": [0, 3], "fact": "..."}，讨论开始时互相关注
+    relationships: List[Dict[str, Any]] = field(default_factory=list)
+    
     # LLM配置
     llm_model: str = ""
     llm_base_url: str = ""
@@ -186,6 +201,7 @@ class SimulationParameters:
             "time_config": time_dict,
             "agent_configs": [asdict(a) for a in self.agent_configs],
             "event_config": asdict(self.event_config),
+            "relationships": self.relationships,
             "twitter_config": asdict(self.twitter_config) if self.twitter_config else None,
             "reddit_config": asdict(self.reddit_config) if self.reddit_config else None,
             "llm_model": self.llm_model,
@@ -373,6 +389,7 @@ class SimulationConfigGenerator:
             event_config=event_config,
             twitter_config=twitter_config,
             reddit_config=reddit_config,
+            relationships=find_relationships(entities),
             llm_model=self.model_name,
             llm_base_url=self.base_url,
             generation_reasoning=" | ".join(reasoning_parts)

@@ -51,12 +51,12 @@ def simulation(runner, monkeypatch, tmp_path):
         ]},
     }
 
-    def run(**changes):
+    def run(resume=False, **changes):
         config.update(changes)
         logger = runner.PlatformActionLogger("reddit", str(tmp_path))
 
         async def simulate():
-            result = await runner.run_reddit_simulation(config, str(tmp_path), logger)
+            result = await runner.run_reddit_simulation(config, str(tmp_path), logger, resume=resume)
             await result.env.close()
 
         asyncio.run(simulate())
@@ -323,3 +323,145 @@ def test_a_feed_names_the_people_who_wrote_in_it(runner, tmp_path):
     assert first["author"] == "Anna Nowak"
     assert first["comments"][0]["author"] == "Ewa Lis"
     assert second["content"].startswith("Ewa Lis quoted a post from Anna Nowak.")
+
+
+# ----- cost -----
+
+def _feed(*posts):
+    from account_memory import FEED_MARK, POSTS_MARK
+
+    return f"Please act. {FEED_MARK} No groups.\n{POSTS_MARK}{json.dumps(list(posts), indent=4)}\npick one"
+
+
+def _post(author, content, *comments):
+    return {"post_id": 1, "author": author, "content": content, "score": 3,
+            "comments": [{"author": name, "content": text} for name, text in comments]}
+
+
+def test_old_feeds_shrink_to_what_was_new_in_them(runner):
+    from types import SimpleNamespace
+
+    from account_memory import shorten_old_feeds
+
+    def record(role, content):
+        return {"role_at_backend": role, "message": {"content": content}}
+
+    first, last = _post("Anna Nowak", "Is it worth 49?"), _post("Ewa Lis", "No")
+    grown = _post("Anna Nowak", "Is it worth 49?", ("Ewa Lis", "Not for me"))
+    records = [record("system", "You are Piotr"), record("user", _feed(first)), record("assistant", "I like it"),
+               record("user", _feed(grown)), record("user", _feed(last))]
+    agent = SimpleNamespace(memory=SimpleNamespace(_chat_history_block=SimpleNamespace(
+        storage=SimpleNamespace(memory_list=records))))
+
+    shorten_old_feeds(agent)
+    shorten_old_feeds(agent)  # a second pass changes nothing
+
+    contents = [item["message"]["content"] for item in records]
+    assert contents[1].splitlines()[1:] == ["- Anna Nowak: Is it worth 49?"]
+    assert contents[3].splitlines()[1:] == ["- Ewa Lis, answering Anna Nowak: Not for me"]
+    assert contents[0] == "You are Piotr" and contents[2] == "I like it"
+    assert contents[4] == _feed(last)
+
+
+def test_a_real_account_remembers_only_its_latest_feed_in_full(simulation, runner, monkeypatch):
+    import account_memory
+
+    sizes = []
+    shorten = account_memory.shorten_old_feeds
+
+    def watch(agent):
+        shorten(agent)
+        contents = [r["message"]["content"] for r in agent.memory._chat_history_block.storage.memory_list]
+        sizes.append((sum(account_memory.POSTS_MARK in c for c in contents),
+                      sum(c.startswith(account_memory.SEEN_MARK) for c in contents)))
+
+    monkeypatch.setattr(account_memory, "shorten_old_feeds", watch)
+    simulation()
+
+    assert sizes[-1] == (1, 1)  # two rounds: one summary, one full feed
+
+
+def test_the_discussion_stops_after_the_round_that_reaches_the_limit(simulation, tmp_path):
+    import token_log
+
+    (tmp_path / "token_usage.jsonl").write_text(json.dumps({"step": "graph", "model": "m", "input": 90, "output": 10}))
+    token_log.first_byte = 0
+    entries = simulation(token_limit=100)
+
+    ends = [entry for entry in entries if entry.get("event_type") == "simulation_end"]
+    assert max(entry["round"] for entry in entries if "round" in entry) == 0
+    assert ends[0]["token_limit_reached"] is True
+
+
+def test_earlier_runs_do_not_count_towards_the_limit(simulation, tmp_path):
+    import token_log
+
+    line = json.dumps({"step": "graph", "model": "m", "input": 90, "output": 10}) + "\n"
+    (tmp_path / "token_usage.jsonl").write_text(line)
+    token_log.first_byte = len(line)
+    entries = simulation(token_limit=100)
+
+    assert max(entry["round"] for entry in entries if "round" in entry) == 2
+    assert "token_limit_reached" not in entries[-1]
+
+
+# ----- resuming -----
+
+LONGER = {"total_simulation_hours": 4, "minutes_per_round": 60, "agents_per_hour_min": 2,
+          "agents_per_hour_max": 2, "peak_hours": [], "off_peak_hours": []}
+
+
+def test_an_interrupted_discussion_goes_on_with_its_posts_and_memories(simulation, runner, tmp_path, monkeypatch):
+    import checkpoint
+
+    simulation(poll={"platform": "reddit", "prompts": [{"agent_id": 0, "prompt": "Would you pay?"}]})
+    before = json.loads((tmp_path / "checkpoint_reddit.json").read_text())
+    restored = {}
+    restore = checkpoint.restore
+
+    def watch(env, saved):
+        restore(env, saved)
+        restored.update({agent_id: len(agent.memory._chat_history_block.storage.memory_list)
+                         for agent_id, agent in env.agent_graph.get_agents()})
+
+    monkeypatch.setattr(checkpoint, "restore", watch)
+    entries = simulation(resume=True, time_config=LONGER)
+
+    rounds = [entry["round"] for entry in entries if entry.get("event_type") == "round_start"]
+    assert rounds == [0, 1, 2, 3, 4]
+    assert [content for _, _, content in _posts(entries)] == ["First post", "Second post"]
+    assert before["round"] == 2
+    assert restored == {int(key): len(value) for key, value in before["memories"].items()}
+    with sqlite3.connect(tmp_path / "reddit_simulation.db") as database:
+        assert database.execute("SELECT count(*) FROM post").fetchone() == (2,)
+        assert database.execute("SELECT count(*) FROM user").fetchone() == (2,)
+
+
+def test_only_the_latest_copy_of_the_database_is_kept(simulation, tmp_path):
+    simulation()
+
+    assert [path.name for path in tmp_path.glob("checkpoint_reddit_*.db")] == ["checkpoint_reddit_2.db"]
+
+
+def test_a_platform_that_finished_no_round_starts_again(simulation, tmp_path):
+    entries = simulation(resume=True)
+
+    assert [entry["round"] for entry in entries if entry.get("event_type") == "round_start"] == [0, 1, 2]
+
+
+def test_answers_given_after_the_discussion_are_kept_when_people_are_invited_back(simulation, tmp_path):
+    poll = {"platform": "reddit", "prompts": [{"agent_id": 0, "prompt": "Would you pay?"}]}
+    simulation(poll=poll)
+    (tmp_path / "poll_after.json").write_text('{"0": "My own answer"}')
+    simulation(resume=True)
+
+    assert "My own answer" in (tmp_path / "poll_after.json").read_text()
+
+
+def test_people_who_know_each_other_follow_each_other_from_the_start(simulation, tmp_path):
+    entries = simulation(relationships=[{"accounts": [0, 1], "fact": "Ewa buys from Anna"}])
+
+    with sqlite3.connect(tmp_path / "reddit_simulation.db") as database:
+        assert sorted(database.execute("SELECT follower_id, followee_id FROM follow")) == [(0, 1), (1, 0)]
+        assert set(database.execute("SELECT num_followers, num_followings FROM user")) == {(1, 1)}
+    assert not any(entry.get("action_type") == "FOLLOW" for entry in entries)

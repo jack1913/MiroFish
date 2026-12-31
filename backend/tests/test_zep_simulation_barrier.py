@@ -170,6 +170,7 @@ def test_stop_api_keeps_pending_finalization_out_of_failed_state(monkeypatch):
         "SimulationManager",
         lambda: SimpleNamespace(
             get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
             _save_simulation_state=lambda state: saved.append(state.status),
         ),
     )
@@ -218,6 +219,7 @@ def test_force_restart_does_not_continue_while_old_ingestion_is_pending(monkeypa
         "SimulationManager",
         lambda: SimpleNamespace(
             get_simulation=lambda _simulation_id: simulation,
+            get_simulation_config=lambda _simulation_id: {},
             _save_simulation_state=lambda _state: None,
         ),
     )
