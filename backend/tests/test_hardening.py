@@ -58,5 +58,8 @@ def test_a_crashed_simulation_is_explained_by_its_last_line(tmp_path):
     log.write_text('Traceback (most recent call last):\n  File "/app/run.py", line 3\nRuntimeError: no memory left\n\n')
 
     assert SimulationRunner._crash_reason(str(tmp_path)) == "RuntimeError: no memory left"
+    # A killed process writes no error, so its last line is not the reason.
+    log.write_text("[08:51:37] [Reddit] Round 7 of 10\n")
+    assert SimulationRunner._crash_reason(str(tmp_path)) == ""
     log.write_text("")
     assert SimulationRunner._crash_reason(str(tmp_path)) == ""

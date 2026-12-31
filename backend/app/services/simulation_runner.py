@@ -7,6 +7,7 @@ import glob
 import os
 import sys
 import json
+import re
 import time
 import asyncio
 import threading
@@ -1589,7 +1590,10 @@ class SimulationRunner:
             return ""
         with open(path, encoding="utf-8", errors="replace") as f:
             lines = f.read().strip().splitlines()
-        return lines[-1].strip()[:500] if lines else ""
+        # 被系统终止的进程没有写下原因，最后一行只是普通的进度
+        if not lines or not re.match(r"[A-Za-z_][\w.]*(: |$)", lines[-1].strip()):
+            return ""
+        return lines[-1].strip()[:500]
     
     @classmethod
     def cleanup_simulation_logs(cls, simulation_id: str) -> Dict[str, Any]:
