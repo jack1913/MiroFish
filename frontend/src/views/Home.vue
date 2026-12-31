@@ -10,6 +10,15 @@
       <h1>{{ $t('home.title') }}</h1>
       <p class="lead">{{ $t('home.lead') }}</p>
 
+      <section class="skill">
+        <h2>{{ $t('home.noDocument') }}</h2>
+        <p>{{ $t('home.prepareShort') }}</p>
+        <div class="action">
+          <a class="go second" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a>
+          <button type="button" class="link" @click="skillDialog.showModal()">{{ $t('home.skillHowTo') }}</button>
+        </div>
+      </section>
+
       <form novalidate @submit.prevent="startSimulation">
         <ul v-if="files.length > 0" class="files">
           <li v-for="(file, index) in files" :key="index">
@@ -38,7 +47,6 @@
         </label>
         <p v-if="rejectedFiles.length > 0" class="against under" role="alert">{{ $t('home.rejectedFiles', { names: rejectedFiles.join(', ') }) }}</p>
         <p v-else-if="showMissing && files.length === 0" class="against under" role="alert">{{ $t('home.missingFile') }}</p>
-        <p class="under"><button type="button" class="link" @click="skillDialog.showModal()">{{ $t('home.noDocument') }}</button></p>
 
         <label class="field question">
           <span>{{ $t('home.questionTitle') }}</span>
@@ -68,8 +76,8 @@
       <HistoryDatabase />
     </section>
 
-    <BaseDialog ref="skillDialog" :label="$t('home.noDocument')">
-      <h2>{{ $t('home.noDocument') }}</h2>
+    <BaseDialog ref="skillDialog" :label="$t('home.skillHowTo')">
+      <h2>{{ $t('home.skillHowTo') }}</h2>
       <p>{{ $t('home.prepareText') }}</p>
       <p><a class="go" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a></p>
       <p>{{ $t('home.skillDesktop') }}</p>
@@ -172,8 +180,27 @@ h1 {
   font-size: 21px;
 }
 
+.skill {
+  margin-top: 32px;
+  padding: 20px 24px 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.skill h2 {
+  font-size: 24px;
+}
+
+.skill p {
+  margin-top: var(--s2);
+}
+
+.skill .action {
+  margin-top: var(--s3);
+}
+
 form {
-  margin-top: var(--s5);
+  margin-top: 32px;
 }
 
 .files li {

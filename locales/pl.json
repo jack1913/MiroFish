@@ -68,7 +68,9 @@
     "noDocument": "Nie masz gotowego dokumentu?",
     "addQuotes": "Dodaj słowa prawdziwych klientów",
     "documentRead": "Twój dokument został przeczytany.",
-    "continue": "Przejdź dalej"
+    "continue": "Przejdź dalej",
+    "prepareShort": "Daj pomysł, notatki albo raport naszemu skillowi dla Claude. Napisze za ciebie dokument i pytanie.",
+    "skillHowTo": "Jak go zainstalować i użyć"
   },
   "main": {
     "stepNames": ["Dokument", "Uczestnicy", "Dyskusja", "Raport", "Rozmowa"],

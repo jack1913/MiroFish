@@ -232,6 +232,19 @@ button {
   color: #FFF;
 }
 
+.go.second {
+  padding: 9px 22px 10px;
+  border: 2px solid var(--ink);
+  background: #FFF;
+  color: var(--ink);
+  font-size: 19px;
+}
+
+.go.second:hover {
+  background: var(--ink);
+  color: #FFF;
+}
+
 .go:disabled {
   background: var(--line);
   color: var(--slate);

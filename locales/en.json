@@ -68,7 +68,9 @@
     "noDocument": "No document ready?",
     "addQuotes": "Add words from real customers",
     "documentRead": "Your document has been read.",
-    "continue": "Continue"
+    "continue": "Continue",
+    "prepareShort": "Give your idea, notes or report to our skill for Claude. It writes the document and the question for you.",
+    "skillHowTo": "How to install and use it"
   },
   "main": {
     "stepNames": ["Document", "Participants", "Discussion", "Report", "Conversation"],
