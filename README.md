@@ -134,6 +134,9 @@ LLM_MODEL_NAME=qwen-plus
 # Optional: model that extracts the knowledge graph.
 # Defaults to claude-haiku-5-5 with Claude, otherwise to LLM_MODEL_NAME.
 # GRAPH_LLM_MODEL_NAME=
+
+# Optional: model that writes the report. Defaults to LLM_MODEL_NAME.
+# REPORT_LLM_MODEL_NAME=
 ```
 
 #### 2. Install Dependencies

@@ -129,6 +129,9 @@ LLM_MODEL_NAME=qwen-plus
 
 # 可选：用于抽取知识图谱的模型。使用 Claude 时默认 claude-haiku-5-5，其他服务商默认 LLM_MODEL_NAME
 # GRAPH_LLM_MODEL_NAME=
+
+# 可选：用于撰写报告的模型，默认 LLM_MODEL_NAME
+# REPORT_LLM_MODEL_NAME=
 ```
 
 #### 2. 安装依赖

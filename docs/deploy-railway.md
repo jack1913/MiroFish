@@ -94,6 +94,11 @@ Optional: `GRAPH_LLM_MODEL_NAME`, the model that extracts the graph. It defaults
 `claude-haiku-5-5`. Graphiti forces a tool call, which Claude Opus 5.6 and
 Sonnet 5.6 reject, so do not set it to those.
 
+Optional: `REPORT_LLM_MODEL_NAME`, a model used only for writing the report and
+answering as its author, for example `claude-sonnet-5-6`. A report reads about
+350,000 tokens, so a stronger model costs noticeably more. Without it, the report
+uses `LLM_MODEL_NAME`.
+
 Do not set `FLASK_DEBUG`. It enables a debugger that can run code on the server.
 
 Set a monthly spend limit for the key in the
@@ -141,13 +146,14 @@ short downtime on every deploy.
 default for this kind of service.
 
 **Interrupted work.** A discussion cut off by a redeploy can go on: open it and choose
-**Continue from the last complete round**. A graph build has to be started again.
-Finished graphs, discussions and reports are not affected.
+**Continue from the last complete round**. An unfinished report has the button
+**Finish the report**, which keeps the chapters already written. A graph build or a
+survey has to be started again. Finished graphs, discussions and reports are not affected.
 
 **Error 524.** Cloudflare gives up on a request after 125 seconds. Graph builds,
-simulations and reports run in the background and are not affected. Reading the
-uploaded documents, report chat and interviews are single requests: use smaller
-documents, or interview fewer agents at a time. Stopping a simulation answers within
+simulations, reports, surveys and comparisons run in the background and are not
+affected. Reading the uploaded documents and the chat with the author of the report
+are single requests: use smaller documents. Stopping a simulation answers within
 about two minutes and then finishes in the background.
 
 ## Running the same container locally
