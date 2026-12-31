@@ -53,7 +53,9 @@ const routes = [
 
 const router = createRouter({
   history: createWebHistory(),
-  routes
+  routes,
+  // 新页面从顶部开始；同一页面内改变参数时保持位置
+  scrollBehavior: (to, from, savedPosition) => savedPosition || (to.path === from.path ? false : { top: 0 })
 })
 
 export default router

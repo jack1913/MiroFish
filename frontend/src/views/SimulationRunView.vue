@@ -70,6 +70,7 @@
       </section>
 
       <section class="results" :aria-label="$t('step3.statements')">
+        <p v-if="gone" class="problem gone" role="alert">{{ $t('sources.gone') }}</p>
         <section v-for="group in groups" :id="`round-${group.round}`" :key="group.round" class="round">
           <h2>{{ group.round ? $t('step3.roundTitle', { round: group.round }) : $t('step2.openingPostsShort') }}</h2>
           <article v-for="item in group.statements" :id="item.number" :key="item.number" class="say" :class="{ found: item.number === marked }">
@@ -81,6 +82,8 @@
                 <span v-else>{{ item.parent ? $t(`step3.to_${item.kind}`, { name: item.parent }) : $t(`step3.kind_${item.kind}`) }}</span>
                 <span>{{ item.number }}</span>
               </h3>
+              <!-- 找不到原帖时没有链接，直接显示被引用的内容 -->
+              <blockquote v-if="item.parentText && !item.parentNumber" class="note">{{ item.parentText }}</blockquote>
               <p>{{ item.text }}</p>
             </div>
           </article>
@@ -135,6 +138,7 @@ const reportId = ref(null)
 const reportInProgress = ref(false)
 const author = ref('')
 const visibleCount = ref(PAGE)
+const gone = ref(false) // 报告引用的发言不在这次讨论中
 const marked = ref('') // 从报告或链接打开的发言
 
 let timer = null
@@ -205,6 +209,17 @@ const show = async (number) => {
   document.getElementById(number)?.scrollIntoView({ block: 'center' })
 }
 
+// 报告保留自己的编号：重新开始讨论后，同一编号可能是另一句话，因此核对作者和内容
+let linkOpened = false
+const openLinked = () => {
+  if (linkOpened || !route.hash || !statements.value.length) return
+  linkOpened = true
+  const { author: name, text } = window.history.state || {}
+  const linked = text ? statements.value.find(item => item.author === name && item.text === text) : null
+  if (text && !linked) gone.value = true
+  else show(linked ? linked.number : route.hash.slice(1))
+}
+
 const jumpTo = async (select) => {
   const round = Number(select.value)
   select.value = ''
@@ -217,7 +232,6 @@ const jumpTo = async (select) => {
 watch(phase, async (value) => {
   if (value !== 'finished') return
   loadRun(props.simulationId)
-  if (route.hash) show(route.hash.slice(1))
   try {
     const { data } = await checkReport(props.simulationId)
     reportInProgress.value = data.has_report && !['completed', 'failed'].includes(data.report_status)
@@ -255,6 +269,7 @@ const poll = async () => {
     ])
     actions.value = detail.data.all_actions || []
     applyStatus(data)
+    openLinked()
   } catch (err) {
     // 单次请求失败不代表模拟失败
     console.warn('Run status request failed:', err)
@@ -284,6 +299,7 @@ const start = async () => {
       max_rounds: maxRounds
     })
     addLog(t('log.engineStarted'))
+    if (!active) return // 用户已打开其他页面
     // 去掉参数：刷新页面时继续显示这次讨论，而不是重新开始
     await router.replace({ name: 'SimulationRun', params: { simulationId: props.simulationId } })
     loadRun(props.simulationId)
@@ -395,6 +411,10 @@ onUnmounted(() => {
   font-variant-numeric: lining-nums tabular-nums;
 }
 
+.gone {
+  margin: 0 0 var(--s5);
+}
+
 .quiet + .note {
   margin-top: var(--s3);
 }
@@ -412,6 +432,18 @@ onUnmounted(() => {
   padding-bottom: 10px;
   border-bottom: 2px solid var(--ink);
   font-size: 27px;
+}
+
+blockquote {
+  display: -webkit-box;
+  max-width: 42em;
+  margin: 6px 0;
+  padding-left: 14px;
+  overflow: hidden;
+  border-left: 3px solid var(--line);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .found p {

@@ -66,7 +66,9 @@
     "evidenceExample": "I rent one chair, and in January I barely cover the rent.\n\nThe app lost my bookings once. Since then I keep a paper copy.",
     "remove": "Remove",
     "noDocument": "No document ready?",
-    "addQuotes": "Add words from real customers"
+    "addQuotes": "Add words from real customers",
+    "documentRead": "Your document has been read.",
+    "continue": "Continue"
   },
   "main": {
     "stepNames": ["Document", "Participants", "Discussion", "Report", "Conversation"],
@@ -125,9 +127,10 @@
     "lengthMinutes": "about {n} min",
     "lengthText": "The full discussion is enough in most cases. The report takes a few more minutes.",
     "restartTitle": "Start this discussion over?",
-    "restartConfirm": "This deletes the statements, the before and after answers, the survey and the comparison with real reactions.",
+    "restartConfirm": "You can change the settings and participants first. When you start, the statements, the before and after answers, the survey and the comparison with real reactions are deleted.",
     "restartNow": "Delete and start over",
-    "newVersionInstead": "Keep it and create a new version instead"
+    "newVersionInstead": "Keep it and create a new version instead",
+    "keepDiscussion": "Keep this discussion"
   },
   "plan": {
     "castSameName": "{first} and {second} may be the same account.",
@@ -224,7 +227,8 @@
   },
   "sources": {
     "interview": "interview after the discussion",
-    "show": "Show in the discussion"
+    "show": "Show in the discussion",
+    "gone": "The statement cited in the report is not in this discussion. The discussion was started over after the report was written."
   },
   "groups": {
     "label": "Show answers of",
@@ -346,10 +350,12 @@
     "emptyText": "Write two versions as people would see them, with the product and the price, and change only one thing. Here you will see who reacts differently, and why.",
     "different": "{n} of {total} participants react differently to version B",
     "differentMany": "{n} of {total} participants react differently to these versions",
-    "noDifference": "Everyone reacts the same way to every version",
+    "noDifference": "Nobody reacts differently to these versions",
     "same": "No change: {names}.",
     "showSame": "Show their answers",
-    "hideSame": "Show only those who react differently"
+    "hideSame": "Show only those who react differently",
+    "notComparable": "Nobody answered every version, so they cannot be compared",
+    "incomplete": "Not counted, because an answer is missing: {names}."
   },
   "step4": {
     "finish": "Finish the report",
@@ -436,7 +442,8 @@
     "refresh": "Refresh",
     "showLabels": "Show connection names",
     "graphDataLoading": "Loading the graph...",
-    "itself": "{name}: connections to itself"
+    "itself": "{name}: connections to itself",
+    "failed": "The graph could not be loaded."
   },
   "history": {
     "title": "Your rehearsals",

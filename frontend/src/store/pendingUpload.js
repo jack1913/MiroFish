@@ -8,7 +8,9 @@ const state = reactive({
   files: [],
   simulationRequirement: '',
   evidence: '',
-  isPending: false
+  isPending: false,
+  // 用户离开后才读完的文档；它还没有模拟，因此不在历史列表中
+  readProjectId: null
 })
 
 export function setPendingUpload(files, requirement, evidence) {

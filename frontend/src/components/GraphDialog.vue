@@ -1,7 +1,6 @@
 <template>
   <BaseDialog ref="dialog" class="graph-dialog" :label="$t('header.graph')" @close="open = false">
-    <GraphPanel v-if="open" :graphData="graphData" :loading="loading" @refresh="load" @close="dialog.close()" />
-    <p v-if="error" class="problem" role="alert">{{ error }}</p>
+    <GraphPanel v-if="open" :graphData="graphData" :loading="loading" :error="error" @refresh="load" @close="dialog.close()" />
   </BaseDialog>
 </template>
 

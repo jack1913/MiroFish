@@ -37,6 +37,7 @@
 
         <h2>{{ heading }}</h2>
         <p class="note under">{{ $t('test.caution') }}</p>
+        <p v-if="incomplete.length" class="note under">{{ $t('test.incomplete', { names: incomplete.map(person => person.name).join(', ') }) }}</p>
 
         <article v-for="person in shownPeople" :key="person.agent_id" class="person">
           <FishMark :stance="person.stance" />
@@ -48,8 +49,8 @@
             </div>
           </div>
         </article>
-        <p v-if="same.length && different.length" class="same">
-          <template v-if="!showSame">{{ $t('test.same', { names: same.map(person => person.name).join(', ') }) }}</template>
+        <p v-if="different.length && asked.length > different.length" class="same">
+          <template v-if="!showSame && same.length">{{ $t('test.same', { names: same.map(person => person.name).join(', ') }) }}</template>
           {{ ' ' }}<button type="button" class="link" @click="showSame = !showSame">{{ $t(showSame ? 'test.hideSame' : 'test.showSame') }}</button>
         </p>
 
@@ -157,16 +158,21 @@ const asked = computed(() => {
     answers: result.value.versions.map(version => version.answers.find(answer => answer.agent_id === agent_id))
   }))
 })
-const differs = (person) => new Set(person.answers.filter(Boolean).map(answer => answer.decision)).size > 1
-const different = computed(() => asked.value.filter(differs))
-const same = computed(() => asked.value.filter(person => !differs(person)))
+// 只有对每个版本都有回答的人才能比较
+const comparable = computed(() => asked.value.filter(person => person.answers.every(Boolean)))
+const incomplete = computed(() => asked.value.filter(person => !person.answers.every(Boolean)))
+const differs = (person) => new Set(person.answers.map(answer => answer.decision)).size > 1
+const different = computed(() => comparable.value.filter(differs))
+const same = computed(() => comparable.value.filter(person => !differs(person)))
 const shownPeople = computed(() =>
-  showSame.value || !different.value.length ? [...different.value, ...same.value] : different.value)
+  showSame.value || !different.value.length ? [...different.value, ...same.value, ...incomplete.value] : different.value)
 
 const heading = computed(() => {
   const n = different.value.length
+  const total = comparable.value.length
+  if (total === 0) return t('test.notComparable')
   if (n === 0) return t('test.noDifference')
-  return t(result.value.versions.length === 2 ? 'test.different' : 'test.differentMany', { n, total: asked.value.length }, asked.value.length)
+  return t(result.value.versions.length === 2 ? 'test.different' : 'test.differentMany', { n, total })
 })
 
 const shown = (version) => version.answers.filter(answer => inGroup(answer, group.value))

@@ -3,7 +3,7 @@
     <template v-if="groups.length">
       <div class="shoal" role="group" :aria-label="$t('step2.stancesTitle')">
         <button v-for="group in groups" :key="group.stance" type="button" :aria-pressed="filter === group.stance"
-          @click="filter = filter === group.stance ? null : group.stance">
+          @click="chosenStance = filter === group.stance ? null : group.stance">
           <span class="fishes">
             <FishMark v-for="n in Math.min(group.count, MOST_FISH)" :key="n" :stance="group.stance" />
           </span>
@@ -53,7 +53,7 @@ const props = defineProps({
 
 defineEmits(['open', 'toggle'])
 
-const filter = ref(null)
+const chosenStance = ref(null)
 const all = ref(false)
 
 const taking = computed(() => props.people.filter(person => !person.excluded))
@@ -61,6 +61,8 @@ const leftOut = computed(() => props.people.filter(person => person.excluded))
 const groups = computed(() => STANCES
   .map(stance => ({ stance, count: taking.value.filter(person => person.stance === stance).length }))
   .filter(group => group.count > 0))
+// 该态度的最后一个人离开后，筛选不再有效
+const filter = computed(() => groups.value.some(group => group.stance === chosenStance.value) ? chosenStance.value : null)
 const matching = computed(() => taking.value
   .filter(person => !filter.value || person.stance === filter.value)
   .sort((a, b) => STANCES.indexOf(a.stance) - STANCES.indexOf(b.stance)))

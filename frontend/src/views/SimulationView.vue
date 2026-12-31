@@ -19,7 +19,7 @@
     </main>
 
     <!-- 已经讨论过 -->
-    <main v-else-if="alreadyRun" class="page flow">
+    <main v-else-if="alreadyRun && !startingOver" class="page flow">
       <section class="you">
         <h1>{{ $t('step2.titlePast') }}</h1>
         <RunSentence :count="participants.length" :plan="plan" :names="nameOf" past />
@@ -30,7 +30,7 @@
         <div class="quiet">
           <router-link v-if="run.reportId" :to="{ name: 'SimulationRun', params: { simulationId } }">{{ $t('step4.discussion') }}</router-link>
           <router-link :to="{ query: view === 'start' ? {} : { view: 'start' } }">{{ $t(view === 'start' ? 'run.showPeople' : 'run.beginningPast') }}</router-link>
-          <button type="button" class="link" @click="restartDialog.showModal()">{{ $t('step2.startAgain') }}</button>
+          <button type="button" class="link" @click="startingOver = true">{{ $t('step2.startAgain') }}</button>
         </div>
       </section>
       <section class="results">
@@ -43,10 +43,14 @@
     <main v-else class="page has-bar" :class="{ flow: view !== 'settings' }">
       <section class="you">
         <div class="stay">
-          <h1>{{ $t(view === 'settings' ? 'run.settingsTitle' : 'step2.titleReady') }}</h1>
+          <h1>{{ $t(startingOver ? 'step2.restartTitle' : view === 'settings' ? 'run.settingsTitle' : 'step2.titleReady') }}</h1>
           <RunSentence :count="participants.length" :plan="plan" :length="length" :names="nameOf" />
+          <div v-if="startingOver" class="problem">
+            <p>{{ $t('step2.restartConfirm') }}</p>
+            <p><router-link :to="{ name: 'Compare', params: { simulationId }, query: { view: 'discussions' } }">{{ $t('step2.newVersionInstead') }}</router-link></p>
+          </div>
           <div class="action">
-            <button type="button" class="go" :disabled="starting" @click="startDiscussion">{{ $t('step2.start') }}</button>
+            <button type="button" class="go" :disabled="starting" @click="startDiscussion">{{ $t(startText) }}</button>
             <p v-if="estimate" class="note">
               {{ $t(view === 'settings' ? 'plan.estimateParts' : 'plan.estimate', {
                 total: compact(estimate.discussion + estimate.graph + estimate.report),
@@ -61,7 +65,8 @@
             <router-link v-if="view !== 'settings'" :to="{ query: { view: 'settings' } }">{{ $t('run.settings') }}</router-link>
             <router-link v-if="view" :to="{ query: {} }">{{ $t('run.showPeople') }}</router-link>
             <router-link v-if="view !== 'start'" :to="{ query: { view: 'start' } }">{{ $t('run.beginning') }}</router-link>
-            <router-link :to="{ name: 'Compare', params: { simulationId } }">{{ $t('run.compareFirst') }}</router-link>
+            <button v-if="startingOver" type="button" class="link" @click="keepDiscussion">{{ $t('step2.keepDiscussion') }}</button>
+            <router-link v-else :to="{ name: 'Compare', params: { simulationId } }">{{ $t('run.compareFirst') }}</router-link>
           </div>
         </div>
       </section>
@@ -83,28 +88,11 @@
         </template>
       </section>
 
-      <div class="bar"><button type="button" class="go" :disabled="starting" @click="startDiscussion">{{ $t('step2.start') }}</button></div>
+      <div class="bar"><button type="button" class="go" :disabled="starting" @click="startDiscussion">{{ $t(startText) }}</button></div>
     </main>
 
-    <PersonDialog ref="personDialog" :simulationId="simulationId" :person="people[openId]" :editable="ready && !alreadyRun"
+    <PersonDialog ref="personDialog" :simulationId="simulationId" :person="people[openId]" :editable="canPlan" :talked="alreadyRun"
       @toggle="toggleExcluded" @changed="personChanged" />
-
-    <BaseDialog v-if="alreadyRun" ref="restartDialog" :label="$t('step2.startAgain')">
-      <h2>{{ $t('step2.restartTitle') }}</h2>
-      <p>{{ $t('step2.restartConfirm') }}</p>
-      <div class="lengths">
-        <label v-for="option in lengths" :key="option.key" class="pick">
-          <input v-model="run.rounds" type="radio" name="restart-rounds" :value="option.rounds" />
-          <span><b>{{ $t(`step2.${option.key}`) }}</b>{{ $t('run.rounds', { n: option.rounds }, option.rounds) }}</span>
-        </label>
-      </div>
-      <p><router-link :to="{ name: 'Compare', params: { simulationId }, query: { view: 'discussions' } }">{{ $t('step2.newVersionInstead') }}</router-link></p>
-      <ProblemNote v-if="planError" plain :title="$t('plan.checkSettings')">{{ planError }}</ProblemNote>
-      <div class="action">
-        <button type="button" class="go" :disabled="starting" @click="startDiscussion">{{ $t('step2.restartNow') }}</button>
-        <button type="button" class="link" @click="restartDialog.close()">{{ $t('plan.cancelEdit') }}</button>
-      </div>
-    </BaseDialog>
   </WorkflowPage>
 </template>
 
@@ -122,7 +110,6 @@ import {
   prepareSimulation,
   savePlan
 } from '../api/simulation'
-import BaseDialog from '../components/BaseDialog.vue'
 import DiscussionOptions from '../components/DiscussionOptions.vue'
 import DiscussionStart from '../components/DiscussionStart.vue'
 import PeopleList from '../components/PeopleList.vue'
@@ -150,6 +137,8 @@ const expectedTotal = ref(null)
 const simulationConfig = ref(null)
 // 该模拟已经运行过：重新开始会清除之前的结果
 const alreadyRun = ref(false)
+// 用户决定重新开始：可以修改设置，开始时才会删除
+const startingOver = ref(false)
 const progress = ref(0)
 const progressMessage = ref('')
 const error = ref('')
@@ -162,7 +151,6 @@ const planProblem = ref(null)
 const starting = ref(false)
 const openId = ref(null)
 const personDialog = ref(null)
-const restartDialog = ref(null)
 
 let taskId = null
 let pollTimer = null
@@ -246,7 +234,8 @@ const loadHint = async (target, request) => {
   }
 }
 
-const canPlan = computed(() => ready.value && !alreadyRun.value)
+const canPlan = computed(() => ready.value && (!alreadyRun.value || startingOver.value))
+const startText = computed(() => startingOver.value ? 'step2.restartNow' : 'step2.start')
 
 watch([canPlan, excluded], () => {
   if (canPlan.value) loadHint(cast, checkCast(props.simulationId, excluded.value))
@@ -283,13 +272,14 @@ const loadProfiles = async () => {
 
 const loadConfig = async () => {
   const { data } = await getSimulationConfigRealtime(props.simulationId)
-  if (data.status === 'failed' || data.error) {
-    fail(data.error)
-  } else if (data.config_generated && data.config) {
+  if (data.config_generated && data.config) {
+    // 讨论失败时状态也是 failed，但人物仍然可用
     await Promise.all([loadProfiles(), loadRun(props.simulationId)])
     readPlan(data.config)
     simulationConfig.value = data.config
     addLog(t('log.envSetupComplete'))
+  } else if (data.status === 'failed' || data.error) {
+    fail(data.error)
   } else if (data.is_generating) {
     pollLater(loadConfigSafely)
   } else {
@@ -322,6 +312,11 @@ const poll = async () => {
       return
     }
   } catch (err) {
+    if (err.response?.status === 404 && active) {
+      // 任务在服务器重启后不再存在，重新开始准备
+      await prepare()
+      return
+    }
     // 单次请求失败不中断准备过程
     console.warn('Preparation status request failed:', err)
   }
@@ -364,6 +359,14 @@ const readPlan = (config) => {
   }
 }
 
+// 放弃重新开始：恢复这场讨论当时的设置
+const keepDiscussion = () => {
+  readPlan(simulationConfig.value)
+  planError.value = ''
+  startingOver.value = false
+  if (view.value === 'settings') router.replace({ query: {} })
+}
+
 const save = () => {
   const { question, options, events, addToGraph, tokenLimit } = plan.value
   const lines = options.split('\n').map(line => line.trim()).filter(Boolean)
@@ -378,7 +381,7 @@ const save = () => {
 
 const showPlanError = async (message, view) => {
   planError.value = message
-  if (view && !alreadyRun.value) await router.push({ query: { view } })
+  if (view) await router.push({ query: { view } })
   await nextTick()
   planProblem.value?.$el.scrollIntoView({ block: 'nearest' })
 }
@@ -404,7 +407,7 @@ const startDiscussion = async () => {
 // 比较页面使用已保存的设置；已经结束的讨论保留它当时的设置
 let leaving = false
 onBeforeRouteLeave(async (to) => {
-  if (leaving || !canPlan.value) return true
+  if (leaving || !ready.value || alreadyRun.value) return true
   planError.value = ''
   try {
     await save()
@@ -430,10 +433,6 @@ onUnmounted(() => {
 
 <style scoped>
 .unused {
-  margin-top: var(--s3);
-}
-
-.lengths {
   margin-top: var(--s3);
 }
 </style>

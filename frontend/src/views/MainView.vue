@@ -48,7 +48,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { generateOntology, getProject, buildGraph, getTaskStatus, getGraphData } from '../api/graph'
-import { getPendingUpload, clearPendingUpload } from '../store/pendingUpload'
+import pendingUpload, { getPendingUpload, clearPendingUpload } from '../store/pendingUpload'
 import { createSimulation } from '../api/simulation'
 import ProblemNote from '../components/ProblemNote.vue'
 import WorkflowPage from '../components/WorkflowPage.vue'
@@ -70,6 +70,7 @@ const buildProgress = ref(null)
 // Polling timers
 let pollTimer = null
 let graphPollTimer = null
+let active = true
 
 // --- Data Logic ---
 
@@ -102,6 +103,11 @@ const handleNewProject = async () => {
     const res = await generateOntology(formData)
     if (res.success) {
       clearPendingUpload()
+      if (!active) {
+        // 不打断用户正在看的页面；首页会显示继续的链接
+        pendingUpload.readProjectId = res.data.project_id
+        return
+      }
       currentProjectId.value = res.data.project_id
       projectData.value = res.data
       
@@ -119,6 +125,7 @@ const handleNewProject = async () => {
 }
 
 const loadProject = async () => {
+  if (pendingUpload.readProjectId === currentProjectId.value) pendingUpload.readProjectId = null
   try {
     addLog(`Loading project ${currentProjectId.value}...`)
     const res = await getProject(currentProjectId.value)
@@ -203,6 +210,7 @@ const fetchGraphData = async () => {
     // Refresh project info to check for graph_id
     const projRes = await getProject(currentProjectId.value)
     if (projRes.success && projRes.data.graph_id) {
+      if (!run.simulationId) run.graphId = projRes.data.graph_id
       const gRes = await getGraphData(projRes.data.graph_id)
       if (gRes.success) {
         graphData.value = gRes.data
@@ -217,6 +225,7 @@ const fetchGraphData = async () => {
 }
 
 const startPollingTask = (taskId) => {
+  if (!active) return
   pollTaskStatus(taskId)
   pollTimer = setInterval(() => pollTaskStatus(taskId), 2000)
   startGraphPolling()
@@ -328,7 +337,8 @@ const shown = computed(() => showAll.value ? participants.value : participants.v
 watch(projectData, (project) => {
   if (!project) return
   if (run.projectId !== project.project_id) resetRun({ projectId: project.project_id })
-  if (!run.graphId) run.graphId = project.graph_id
+  // 重新构建后图谱的 ID 会改变
+  if (!run.simulationId || !run.graphId) run.graphId = project.graph_id
 })
 
 const createProfiles = async () => {
@@ -355,6 +365,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  active = false
   stopPolling()
   stopGraphPolling()
 })

@@ -1,10 +1,11 @@
 <template>
   <WorkflowPage :step="0">
     <main v-if="error" class="page flow"><ProblemNote :title="$t('compare.failed')">{{ error }}</ProblemNote></main>
-    <template v-else-if="people">
+    <!-- 切换比较方式时保留正在进行的提问和已写的版本 -->
+    <KeepAlive v-else-if="people">
       <QuickTest v-if="view === 'ask'" :simulationId="simulationId" :people="people" :posts="posts" :previous="previousTest" @result="previousTest = $event" />
       <VersionsCompare v-else :simulationId="simulationId" :posts="posts" />
-    </template>
+    </KeepAlive>
   </WorkflowPage>
 </template>
 

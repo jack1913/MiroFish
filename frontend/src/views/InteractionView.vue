@@ -197,6 +197,10 @@ const simulationId = ref(null)
 const loaded = ref(false)
 const people = ref([])
 const peopleAvailable = computed(() => run.peopleAvailable)
+// 模拟关闭后只有报告作者还能回答
+watch(peopleAvailable, (available) => {
+  if (!available) partner.value = AUTHOR
+})
 
 // one: 与一个人对话；all: 向所有人提问。有调查结果时先显示结果
 const preferredView = ref('one')
@@ -440,7 +444,9 @@ const choose = (value) => router.replace({ query: { ...route.query, view: value 
 const loadError = ref('')
 onMounted(async () => {
   try {
-    simulationId.value = (await getReport(props.reportId)).data.simulation_id
+    const { data } = await getReport(props.reportId)
+    if (!active) return
+    simulationId.value = data.simulation_id
     await Promise.all([loadRun(simulationId.value), loadPeople(simulationId.value)])
     loaded.value = true
     await restoreSurvey(simulationId.value)

@@ -10,6 +10,7 @@
       <button type="button" class="link" @click="$emit('close')">{{ $t('common.close') }}</button>
     </header>
 
+    <p v-if="error" class="problem" role="alert"><strong>{{ $t('graph.failed') }}</strong> {{ error }}</p>
     <div ref="graphContainer" class="graph-container">
       <svg v-if="graphData" ref="graphSvg"></svg>
 
@@ -47,7 +48,8 @@ import { typeLabel } from '../utils/groups'
 
 const props = defineProps({
   graphData: Object,
-  loading: Boolean
+  loading: Boolean,
+  error: String
 })
 
 defineEmits(['refresh', 'close'])
@@ -578,6 +580,10 @@ header {
   gap: 4px 28px;
   padding: 14px 24px;
   border-bottom: 1px solid var(--line);
+}
+
+.graph-panel > .problem {
+  margin: 20px 24px 0;
 }
 
 header .note {

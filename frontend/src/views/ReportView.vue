@@ -59,7 +59,7 @@
           </ol>
         </details>
 
-        <article @click="sourceNote.open">
+        <article @click="openSource">
           <template v-for="(section, index) in outline.sections" :key="index">
             <section v-if="sections[index + 1]" :id="`section-${index + 1}`">
               <h2>{{ section.title }}</h2>
@@ -205,7 +205,7 @@ const poll = async () => {
     // 没有任何日志：报告可能不存在，此时请求会失败
     if (nextLine === 0) await getReport(props.reportId)
     failedRequests = 0
-    if (complete.value && simulationId.value) loadRun(simulationId.value)
+    if (active && complete.value && simulationId.value) loadRun(simulationId.value)
   } catch (err) {
     // 报告刚开始生成时文件可能还不存在
     // 服务器重启期间（无响应或网关错误）继续等待
@@ -232,7 +232,9 @@ const finishReport = async () => {
 
 const loadContext = async () => {
   try {
-    simulationId.value = (await getReport(props.reportId)).data.simulation_id
+    const { data } = await getReport(props.reportId)
+    if (!active) return
+    simulationId.value = data.simulation_id
     loadRun(simulationId.value)
     const [config, survey] = await Promise.all([getSimulationConfig(simulationId.value), getLastSurvey(simulationId.value)])
     const agents = config.data.agent_configs.filter(agent => !agent.excluded)
@@ -242,6 +244,11 @@ const loadContext = async () => {
   } catch (err) {
     addLog(t('log.getReportInfoFailed', { error: err.message }))
   }
+}
+
+// 正文下方的链接会离开页面，此时 sourceNote 已不存在
+const openSource = (event) => {
+  if (event.target.closest('[data-source]')) sourceNote.value.open(event)
 }
 
 const sectionElement = (index) => document.getElementById(`section-${index}`)

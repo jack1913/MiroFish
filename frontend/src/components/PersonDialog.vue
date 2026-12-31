@@ -1,5 +1,5 @@
 <template>
-  <BaseDialog ref="dialog" :label="person?.name" @close="$emit('close')">
+  <BaseDialog ref="dialog" :label="person?.name" :locked="Boolean(draft)" @close="$emit('close')">
     <template v-if="person">
       <h2>{{ person.name }}</h2>
       <p class="note">{{ [person.profession, person.stance && stanceLabel(person.stance)].filter(Boolean).join(', ') }}</p>
@@ -29,7 +29,7 @@
         <p v-if="person.evidence?.length" class="note">{{ $t('plan.evidence', { text: person.evidence.join(' / ') }) }}</p>
         <p class="persona">{{ person.persona }}</p>
         <div class="links">
-          <button v-if="editable" type="button" class="link" @click="edit">{{ $t('plan.editPerson') }}</button>
+          <button v-if="editable && !talked" type="button" class="link" @click="edit">{{ $t('plan.editPerson') }}</button>
           <button v-if="editable" type="button" class="link" @click="$emit('toggle', person.id)">
             {{ $t(person.excluded ? 'plan.include' : 'plan.exclude') }}
           </button>
@@ -53,8 +53,9 @@ const { t } = useI18n()
 const props = defineProps({
   simulationId: { type: String, required: true },
   person: Object,
-  // 讨论开始后不能再修改
-  editable: Boolean
+  editable: Boolean,
+  // 发过言的人物不能再修改描述
+  talked: Boolean
 })
 
 const emit = defineEmits(['toggle', 'changed', 'close'])
@@ -73,11 +74,15 @@ const edit = () => {
 
 const save = async () => {
   saving.value = true
-  const persona = draft.value.persona.trim()
+  // 等待期间对话框可能已关闭，或打开了另一个人
+  const saved = draft.value
+  const { id } = props.person
+  const persona = saved.persona.trim()
+  const { stance } = saved
   try {
-    await changePerson(props.simulationId, props.person.id, { persona, stance: draft.value.stance })
-    emit('changed', { id: props.person.id, persona, stance: draft.value.stance })
-    draft.value = null
+    await changePerson(props.simulationId, id, { persona, stance })
+    emit('changed', { id, persona, stance })
+    if (draft.value === saved) draft.value = null
   } catch (err) {
     error.value = err.message
   } finally {

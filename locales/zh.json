@@ -66,7 +66,9 @@
     "evidenceExample": "我只租了一个工位，一月份勉强付得起租金。\n\n有一次应用弄丢了我的预约，从那以后我都留一份纸质记录。",
     "remove": "移除",
     "noDocument": "还没有准备好文档？",
-    "addQuotes": "添加真实客户的话"
+    "addQuotes": "添加真实客户的话",
+    "documentRead": "你的文档已读完。",
+    "continue": "继续"
   },
   "main": {
     "stepNames": ["文档", "参与者", "讨论", "报告", "对话"],
@@ -125,9 +127,10 @@
     "lengthMinutes": "约 {n} 分钟",
     "lengthText": "大多数情况下完整讨论就足够了。报告还需要几分钟。",
     "restartTitle": "要重新开始这场讨论吗？",
-    "restartConfirm": "这会删除讨论中的发言、讨论前后的回答、调查以及与真实反应的比较。",
+    "restartConfirm": "你可以先修改设置和参与者。开始后，讨论中的发言、讨论前后的回答、调查以及与真实反应的比较都会被删除。",
     "restartNow": "删除并重新开始",
-    "newVersionInstead": "保留它，改为创建新版本"
+    "newVersionInstead": "保留它，改为创建新版本",
+    "keepDiscussion": "保留这场讨论"
   },
   "plan": {
     "castSameName": "{first} 和 {second} 可能是同一个账号。",
@@ -224,7 +227,8 @@
   },
   "sources": {
     "interview": "讨论后的采访",
-    "show": "在讨论中显示"
+    "show": "在讨论中显示",
+    "gone": "报告引用的发言不在这场讨论中。报告写成后，讨论曾重新开始。"
   },
   "groups": {
     "label": "显示回答",
@@ -346,10 +350,12 @@
     "emptyText": "按受众看到的样子写两个版本，包括产品和价格，并且只改变一处。这里会显示谁的反应不同以及原因。",
     "different": "{total} 位参与者中有 {n} 位对版本 B 的反应不同",
     "differentMany": "{total} 位参与者中有 {n} 位对这些版本的反应不同",
-    "noDifference": "每个人对所有版本的反应都相同",
+    "noDifference": "没有人对这些版本有不同反应",
     "same": "没有变化：{names}。",
     "showSame": "显示他们的回答",
-    "hideSame": "只显示反应不同的人"
+    "hideSame": "只显示反应不同的人",
+    "notComparable": "没有人对所有版本作答，因此无法比较",
+    "incomplete": "因缺少回答而未计入：{names}。"
   },
   "step4": {
     "finish": "完成报告",
@@ -436,7 +442,8 @@
     "refresh": "刷新",
     "showLabels": "显示关系名称",
     "graphDataLoading": "正在加载图谱……",
-    "itself": "{name}：与自身的关系"
+    "itself": "{name}：与自身的关系",
+    "failed": "无法加载图谱。"
   },
   "history": {
     "title": "你的预演",

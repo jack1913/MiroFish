@@ -66,7 +66,9 @@
     "evidenceExample": "Wynajmuję jedno stanowisko i w styczniu ledwo starcza mi na czynsz.\n\nAplikacja raz zgubiła mi rezerwacje. Od tamtej pory mam kopię na papierze.",
     "remove": "Usuń",
     "noDocument": "Nie masz gotowego dokumentu?",
-    "addQuotes": "Dodaj słowa prawdziwych klientów"
+    "addQuotes": "Dodaj słowa prawdziwych klientów",
+    "documentRead": "Twój dokument został przeczytany.",
+    "continue": "Przejdź dalej"
   },
   "main": {
     "stepNames": ["Dokument", "Uczestnicy", "Dyskusja", "Raport", "Rozmowa"],
@@ -125,9 +127,10 @@
     "lengthMinutes": "ok. {n} min",
     "lengthText": "Pełna dyskusja wystarcza w większości przypadków. Raport to jeszcze kilka minut.",
     "restartTitle": "Zacząć tę dyskusję od nowa?",
-    "restartConfirm": "To usunie wypowiedzi tej dyskusji, odpowiedzi przed i po, ankietę i porównanie z prawdziwymi reakcjami.",
+    "restartConfirm": "Najpierw możesz zmienić ustawienia i uczestników. Po starcie znikną wypowiedzi tej dyskusji, odpowiedzi przed i po, ankieta i porównanie z prawdziwymi reakcjami.",
     "restartNow": "Usuń i zacznij od nowa",
-    "newVersionInstead": "Zachowaj ją i utwórz nową wersję"
+    "newVersionInstead": "Zachowaj ją i utwórz nową wersję",
+    "keepDiscussion": "Zostaw tę dyskusję"
   },
   "plan": {
     "castSameName": "{first} i {second} to może być to samo konto.",
@@ -224,7 +227,8 @@
   },
   "sources": {
     "interview": "wywiad po dyskusji",
-    "show": "Pokaż w dyskusji"
+    "show": "Pokaż w dyskusji",
+    "gone": "Wypowiedzi cytowanej w raporcie nie ma w tej dyskusji. Po napisaniu raportu dyskusję zaczęto od nowa."
   },
   "groups": {
     "label": "Pokaż odpowiedzi",
@@ -346,10 +350,12 @@
     "emptyText": "Napisz dwie wersje tak, jak zobaczą je odbiorcy, z produktem i ceną, i zmień tylko jedną rzecz. Tutaj zobaczysz, kto reaguje inaczej i dlaczego.",
     "different": "{n} z {total} uczestników reaguje inaczej na wersję B",
     "differentMany": "{n} z {total} uczestników reaguje różnie na te wersje",
-    "noDifference": "Każdy reaguje tak samo na wszystkie wersje",
+    "noDifference": "Nikt nie reaguje różnie na te wersje",
     "same": "Bez zmian: {names}.",
     "showSame": "Pokaż ich odpowiedzi",
-    "hideSame": "Pokaż tylko tych, którzy reagują inaczej"
+    "hideSame": "Pokaż tylko tych, którzy reagują inaczej",
+    "notComparable": "Nikt nie odpowiedział na wszystkie wersje, więc nie można ich porównać",
+    "incomplete": "Nie liczę osób, od których brakuje odpowiedzi: {names}."
   },
   "step4": {
     "finish": "Dokończ raport",
@@ -436,7 +442,8 @@
     "refresh": "Odśwież",
     "showLabels": "Pokaż nazwy powiązań",
     "graphDataLoading": "Wczytuję graf...",
-    "itself": "{name}: powiązania z samym sobą"
+    "itself": "{name}: powiązania z samym sobą",
+    "failed": "Nie udało się wczytać grafu."
   },
   "history": {
     "title": "Twoje próby",

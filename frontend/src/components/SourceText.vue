@@ -3,7 +3,7 @@
   <p class="note">{{ number }}, {{ kind }}</p>
   <p class="text">{{ source.text }}</p>
   <div class="links">
-    <router-link v-if="simulationId && source.kind !== 'interview'" :to="{ name: 'SimulationRun', params: { simulationId }, hash: `#${number}` }">
+    <router-link v-if="simulationId && source.kind !== 'interview'" :to="{ name: 'SimulationRun', params: { simulationId }, hash: `#${number}`, state: { author: source.author, text: source.text } }">
       {{ $t('sources.show') }}
     </router-link>
     <button type="button" class="link" @click="$emit('close')">{{ $t('common.close') }}</button>

@@ -62,6 +62,10 @@
 
     <section class="results">
       <img src="../assets/logo/betta.png" alt="" width="230" />
+      <p v-if="pendingUpload.readProjectId" class="continue">
+        {{ $t('home.documentRead') }}
+        <router-link :to="{ name: 'Process', params: { projectId: pendingUpload.readProjectId } }">{{ $t('home.continue') }}</router-link>
+      </p>
       <HistoryDatabase />
     </section>
 
@@ -87,7 +91,7 @@ import BrandLink from '../components/BrandLink.vue'
 import DropMenu from '../components/DropMenu.vue'
 import LanguageOptions from '../components/LanguageOptions.vue'
 import { availableLocales } from '../i18n'
-import { setPendingUpload } from '../store/pendingUpload.js'
+import pendingUpload, { setPendingUpload } from '../store/pendingUpload.js'
 
 const router = useRouter()
 const { locale } = useI18n()
@@ -243,6 +247,10 @@ form {
 
 .limits {
   margin-top: var(--s3);
+}
+
+.continue {
+  margin-bottom: var(--s5);
 }
 
 img {
