@@ -1,5 +1,6 @@
 <template>
   <h3><FishMark :stance="stance" /> {{ source.author }}</h3>
+  <p v-if="profession" class="note">{{ profession }}</p>
   <p class="note">{{ number }}, {{ kind }}</p>
   <p class="text">{{ source.text }}</p>
   <div class="links">
@@ -21,6 +22,7 @@ const props = defineProps({
   source: { type: Object, required: true },
   number: { type: String, required: true },
   stance: String,
+  profession: String,
   simulationId: String
 })
 

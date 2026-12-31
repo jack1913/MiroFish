@@ -10,13 +10,13 @@
             <button type="button" :aria-pressed="view === 'all'" @click="choose('all')">{{ $t('step5.all') }}</button>
           </div>
 
-          <div v-if="loaded && !peopleAvailable" class="problem">
+          <div v-if="loaded && !peopleAvailable" class="closed">
             <p><strong>{{ $t('step5.closedTitle') }}</strong> {{ $t('step5.closedText') }}</p>
-            <p v-if="canInvite">
-              {{ $t('step5.inviteText') }}
-              <button type="button" class="link" :disabled="inviting" @click="invite">{{ $t(inviting ? 'step5.inviting' : 'step5.invite') }}</button>
-            </p>
-            <p v-if="inviteError" role="alert">{{ inviteError }}</p>
+            <template v-if="canInvite">
+              <p>{{ $t('step5.inviteText') }}</p>
+              <button type="button" class="go second" :disabled="inviting" @click="invite">{{ $t(inviting ? 'step5.inviting' : 'step5.invite') }}</button>
+            </template>
+            <p v-if="inviteError" class="against" role="alert">{{ inviteError }}</p>
           </div>
 
           <!-- 对话 -->
@@ -52,12 +52,12 @@
               <textarea v-model="surveyQuestion" rows="3" :placeholder="$t('step5.surveyExample')"></textarea>
             </label>
             <p class="under"><button type="button" class="link" @click="preparePremortem">{{ $t('step5.premortem') }}</button></p>
-            <p class="summary">
+            <p v-if="peopleAvailable" class="summary">
               {{ $t('step5.willAnswer', { n: recipients.length, total: people.length }, recipients.length) }}
               {{ $t(surveyOptions.trim() ? 'step5.withOptions' : groupAnswers ? 'step5.ownWordsGrouped' : 'step5.ownWords') }}
               <button type="button" class="link" :aria-expanded="changing" @click="changing = !changing">{{ $t(changing ? 'common.showLess' : 'step5.change') }}</button>
             </p>
-            <template v-if="changing">
+            <template v-if="changing && peopleAvailable">
               <label class="field">
                 <span>{{ $t('step5.surveyOptions') }}</span>
                 <textarea v-model="surveyOptions" rows="3" :placeholder="$t('plan.optionsExample')"></textarea>
@@ -142,7 +142,8 @@
             <article v-for="answer in shownAnswers" :key="answer.agent_id" class="say">
               <FishMark :stance="answer.stance" />
               <div>
-                <h3>{{ answer.name }} <span v-if="answer.choice">{{ answer.choice }}</span><span v-else-if="answer.stance">{{ $t('step5.startedAs', { stance: $t(`step2.stance_${answer.stance}`) }) }}</span></h3>
+                <h3>{{ answer.name }} <span>{{ about(answer) }}</span></h3>
+                <p v-if="answer.choice"><b>{{ answer.choice }}</b></p>
                 <ShortText :html="renderMarkdown(answer.text || $t('step5.noAnswer'))" />
               </div>
             </article>
@@ -324,8 +325,8 @@ const showSurvey = (data) => {
   openTheme.value = null
   const byId = new Map(people.value.map(person => [person.id, person]))
   answers.value = data.answers.map(answer => {
-    const { stance, type } = byId.get(answer.agent_id) || {}
-    return { ...answer, stance, type }
+    const { stance, type, profession } = byId.get(answer.agent_id) || {}
+    return { ...answer, stance, type, profession }
   })
 }
 
@@ -437,6 +438,8 @@ const loadPeople = async (simulationId) => {
   }
 }
 
+const about = ({ profession, stance }) =>
+  [profession, stance && t('step5.startedAs', { stance: t(`step2.stance_${stance}`) })].filter(Boolean).join(', ')
 const partnerRow = (person) => [person.name, person.profession].filter(Boolean).join(', ')
 
 const choose = (value) => router.replace({ query: { ...route.query, view: value } })
@@ -458,6 +461,14 @@ onMounted(async () => {
 
 <style scoped>
 .under {
+  margin-top: 12px;
+}
+
+.closed {
+  margin-top: var(--s4);
+}
+
+.closed > * + * {
   margin-top: 12px;
 }
 

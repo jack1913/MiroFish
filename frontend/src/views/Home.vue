@@ -28,7 +28,7 @@
         </ul>
         <label
           class="drop"
-          :class="{ active: isDragOver, compact: files.length > 0, missing: showMissing && files.length === 0 }"
+          :class="{ active: isDragOver, compact: files.length > 0, missing: showMissing && noDocument }"
           @dragover.prevent="isDragOver = true"
           @dragleave.prevent="isDragOver = false"
           @drop.prevent="handleDrop"
@@ -39,14 +39,20 @@
             type="file"
             multiple
             accept=".pdf,.md,.txt"
-            :aria-invalid="showMissing && files.length === 0"
+            :aria-invalid="showMissing && noDocument"
             @change="handleFileSelect"
           />
           <b>{{ $t(files.length > 0 ? 'home.addMoreFiles' : 'home.dropFiles') }}</b>
           <span v-if="files.length === 0" class="note">{{ $t('home.fileFormats') }}</span>
         </label>
         <p v-if="rejectedFiles.length > 0" class="against under" role="alert">{{ $t('home.rejectedFiles', { names: rejectedFiles.join(', ') }) }}</p>
-        <p v-else-if="showMissing && files.length === 0" class="against under" role="alert">{{ $t('home.missingFile') }}</p>
+        <p v-else-if="showMissing && noDocument" class="against under" role="alert">{{ $t('home.missingFile') }}</p>
+
+        <p v-if="!pasting" class="under"><button type="button" class="link" @click="pasting = true">{{ $t('home.paste') }}</button></p>
+        <label v-else class="field">
+          <span>{{ $t('home.pasteTitle') }}</span>
+          <textarea v-model="pasted" rows="7" :placeholder="$t('home.pasteExample')"></textarea>
+        </label>
 
         <label class="field question">
           <span>{{ $t('home.questionTitle') }}</span>
@@ -79,10 +85,15 @@
     <BaseDialog ref="skillDialog" :label="$t('home.skillHowTo')">
       <h2>{{ $t('home.skillHowTo') }}</h2>
       <p>{{ $t('home.prepareText') }}</p>
-      <p><a class="go" :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a></p>
-      <p>{{ $t('home.skillDesktop') }}</p>
-      <p>{{ $t('home.skillBrowser') }} <a :href="`${skillUrl}.zip`" download>{{ $t('home.skillZip') }}</a></p>
-      <p>{{ $t('home.skillUse') }}</p>
+      <ol class="install">
+        <li><a :href="`${skillUrl}.skill`" download>{{ $t('home.skillDownload') }}</a></li>
+        <li>
+          {{ $t('home.skillDesktop') }}<br />
+          {{ $t('home.skillBrowser') }} <a :href="`${skillUrl}.zip`" download>{{ $t('home.skillZip') }}</a>
+        </li>
+        <li>{{ $t('home.skillUse') }}</li>
+        <li>{{ $t('home.skillReturn') }}</li>
+      </ol>
       <div class="links"><button type="button" class="link" @click="skillDialog.close()">{{ $t('common.close') }}</button></div>
     </BaseDialog>
   </main>
@@ -114,9 +125,12 @@ const evidence = ref('')
 const isDragOver = ref(false)
 const showMissing = ref(false)
 const addingEvidence = ref(false)
+const pasting = ref(false)
+const pasted = ref('')
 const skillDialog = ref(null)
 const fileInput = ref(null)
 const questionInput = ref(null)
+const noDocument = computed(() => files.value.length === 0 && !pasted.value.trim())
 
 const addFiles = (added) => {
   const accepted = (file) => FILE_TYPES.includes(file.name.split('.').pop().toLowerCase())
@@ -137,13 +151,16 @@ const handleDrop = (event) => {
 
 // 立即跳转，API 调用在 Process 页面进行
 const startSimulation = () => {
-  if (files.value.length === 0 || !question.value.trim()) {
+  // 粘贴的文字作为普通文件上传
+  const documents = [...files.value]
+  if (pasted.value.trim()) documents.push(new File([pasted.value], 'notes.txt', { type: 'text/plain' }))
+  if (documents.length === 0 || !question.value.trim()) {
     showMissing.value = true
-    const target = files.value.length === 0 ? fileInput : questionInput
+    const target = documents.length === 0 ? fileInput : questionInput
     target.value.focus()
     return
   }
-  setPendingUpload(files.value, question.value, evidence.value)
+  setPendingUpload(documents, question.value, evidence.value)
   router.push({ name: 'Process', params: { projectId: 'new' } })
 }
 </script>
@@ -197,6 +214,16 @@ h1 {
 
 .skill .action {
   margin-top: var(--s3);
+}
+
+.install {
+  margin-top: var(--s3);
+  padding-left: 1.3em;
+  list-style: decimal;
+}
+
+.install li + li {
+  margin-top: 12px;
 }
 
 form {

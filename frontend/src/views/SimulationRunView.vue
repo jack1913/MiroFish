@@ -45,9 +45,10 @@
           </div>
           <div v-else-if="authors.length > 1" class="who" role="group" :aria-label="$t('step3.author')">
             <h2>{{ $t('step3.author') }}</h2>
+            <p class="note">{{ $t('groups.stance') }}</p>
             <button type="button" :aria-pressed="author === ''" @click="author = ''"><span>{{ $t('step3.everyone') }}</span><em>{{ statements.length }}</em></button>
             <button v-for="item in authors" :key="item.name" type="button" :aria-pressed="author === item.name" @click="author = item.name">
-              <FishMark :stance="stances[item.name]" /><span>{{ item.name }}</span><em>{{ item.count }}</em>
+              <FishMark :stance="stances[item.name]" /><span>{{ item.name }}<template v-if="stances[item.name]">, {{ $t(`step2.stance_${stances[item.name]}`) }}</template></span><em>{{ item.count }}</em>
             </button>
           </div>
           <label v-if="phase === 'finished' && lastRound > 1" class="group">
@@ -379,8 +380,11 @@ onUnmounted(() => {
   margin-top: var(--s5);
 }
 
-.who h2 {
+.who > .note {
   margin-bottom: var(--s2);
+}
+
+.who h2 {
   font-size: 19px;
 }
 

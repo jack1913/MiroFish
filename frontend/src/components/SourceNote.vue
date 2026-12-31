@@ -1,10 +1,10 @@
 <template>
   <!-- 宽屏：在所在行的旁边；其他：对话框。这里的点击不属于正文 -->
   <aside v-if="beside && source" class="source" :style="{ top: `${top}px` }" aria-live="polite" @click.stop>
-    <SourceText :source="source" :number="number" :stance="stances[source.author]" :simulationId="simulationId" @close="close" />
+    <SourceText :source="source" :number="number" :stance="stances[source.author]" :profession="professions[source.author]" :simulationId="simulationId" @close="close" />
   </aside>
   <BaseDialog ref="dialog" :label="number" @click.stop>
-    <SourceText v-if="source" :source="source" :number="number" :stance="stances[source.author]" :simulationId="simulationId" @close="dialog.close()" />
+    <SourceText v-if="source" :source="source" :number="number" :stance="stances[source.author]" :profession="professions[source.author]" :simulationId="simulationId" @close="dialog.close()" />
   </BaseDialog>
 </template>
 
@@ -18,6 +18,7 @@ const WIDE = 1180
 const props = defineProps({
   sources: { type: Object, required: true }, // 编号 -> 发言
   stances: { type: Object, required: true }, // 名称 -> 态度
+  professions: { type: Object, required: true }, // 名称 -> 职业
   simulationId: String
 })
 

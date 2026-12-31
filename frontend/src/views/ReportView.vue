@@ -27,7 +27,8 @@
         </template>
 
         <template v-else>
-          <p v-if="participantCount" class="note caution">{{ $t('step4.caution', { n: participantCount }, participantCount) }}</p>
+          <p v-if="participantCount" class="note caution">{{ $t('step4.caution', { n: participantCount }, participantCount) }}
+            {{ Object.keys(sources).length ? $t('step4.numbers') : '' }}</p>
           <div class="links">
             <button type="button" class="link" @click="downloads.showModal()">{{ $t('step4.download') }}</button>
             <router-link :to="talkRoute">{{ $t('step4.talk') }}</router-link>
@@ -41,7 +42,7 @@
         <blockquote v-for="voice in voices" :key="voice.author">
           <footer>
             <FishMark :stance="stances[voice.author]" />
-            <span><b>{{ voice.author }}</b><template v-if="stances[voice.author]">, {{ $t(`step2.stance_${stances[voice.author]}`) }}</template></span>
+            <span><b>{{ voice.author }}</b><br />{{ about(voice.author) }}</span>
           </footer>
           <ShortText :text="voice.text" :lines="5" />
         </blockquote>
@@ -75,11 +76,11 @@
             <h2>{{ $t('step4.next') }}</h2>
             <p><router-link class="go" :to="talkRoute">{{ $t('step4.talk') }}</router-link></p>
             <p v-if="lastQuestion">{{ $t('step4.lastSurvey') }} <router-link :to="{ ...talkRoute, query: { view: 'all' } }">{{ lastQuestion }}</router-link></p>
-            <p><router-link :to="compareRoute">{{ $t('step4.compareLong') }}</router-link></p>
+            <p><router-link :to="{ ...compareRoute, query: { view: 'ask' } }">{{ $t('step4.compareLong') }}</router-link></p>
             <KnownResult :simulationId="simulationId" />
           </section>
 
-          <SourceNote ref="sourceNote" :sources="sources" :stances="stances" :simulationId="simulationId" />
+          <SourceNote ref="sourceNote" :sources="sources" :stances="stances" :professions="professions" :simulationId="simulationId" />
         </article>
       </div>
 
@@ -100,7 +101,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { generateReport, getAgentLog, getReport, getReportSources } from '../api/report'
-import { exportUrl, getLastSurvey, getSimulationConfig } from '../api/simulation'
+import { exportUrl, getLastSurvey, getSimulationConfig, getSimulationProfilesRealtime } from '../api/simulation'
 import BaseDialog from '../components/BaseDialog.vue'
 import FishMark from '../components/FishMark.vue'
 import KnownResult from '../components/KnownResult.vue'
@@ -122,6 +123,7 @@ const VOICES = 3
 
 const simulationId = ref(null)
 const stances = ref({}) // 名称 -> 态度
+const professions = ref({}) // 名称 -> 职业
 const participantCount = ref(0)
 const lastQuestion = ref('')
 
@@ -154,6 +156,11 @@ const withoutTitle = (content) => content.replace(/^\s*##\s+.+\n+/, '')
 const rendered = computed(() => Object.fromEntries(Object.entries(sections.value).map(([index, content]) =>
   [index, renderMarkdown(withoutTitle(content), { headingOffset: 0, sources: sources.value, stances: stances.value })])))
 
+const about = (author) => [
+  professions.value[author],
+  stances.value[author] && t('step5.startedAs', { stance: t(`step2.stance_${stances.value[author]}`) })
+].filter(Boolean).join(', ')
+
 // 报告引用最多的人，以及每个人被引用最多的一句话
 const voices = computed(() => {
   const cited = {}
@@ -168,7 +175,12 @@ const voices = computed(() => {
     person.total += count
     if (count > person.most) Object.assign(person, { most: count, text: source.text })
   }
-  return Object.values(byAuthor).sort((a, b) => b.total - a.total).slice(0, VOICES)
+  const people = Object.values(byAuthor).sort((a, b) => b.total - a.total)
+  const first = people.slice(0, VOICES)
+  // 反对者被引用却不在前三名时占最后一个位置
+  const isAgainst = (person) => stances.value[person.author] === 'opposing'
+  const against = people.find(isAgainst)
+  return !against || first.some(isAgainst) ? first : [...first.slice(0, VOICES - 1), against]
 })
 
 const applyLog = (log) => {
@@ -236,10 +248,15 @@ const loadContext = async () => {
     if (!active) return
     simulationId.value = data.simulation_id
     loadRun(simulationId.value)
-    const [config, survey] = await Promise.all([getSimulationConfig(simulationId.value), getLastSurvey(simulationId.value)])
+    const [config, survey, profiles] = await Promise.all([
+      getSimulationConfig(simulationId.value),
+      getLastSurvey(simulationId.value),
+      getSimulationProfilesRealtime(simulationId.value)
+    ])
     const agents = config.data.agent_configs.filter(agent => !agent.excluded)
     participantCount.value = agents.length
     stances.value = Object.fromEntries(agents.map(agent => [agent.entity_name, agent.stance]))
+    professions.value = Object.fromEntries(agents.map(agent => [agent.entity_name, profiles.data.profiles[agent.agent_id]?.profession]))
     lastQuestion.value = survey.data.survey?.question || ''
   } catch (err) {
     addLog(t('log.getReportInfoFailed', { error: err.message }))
@@ -263,9 +280,10 @@ const download = () => {
   const text = [
     `# ${outline.value.title}`,
     `> ${outline.value.summary}`,
+    participantCount.value && t('step4.caution', { n: participantCount.value }, participantCount.value),
     ...outline.value.sections.map((section, index) =>
       `## ${section.title}\n\n${withoutTitle(sections.value[index + 1] || '')}`)
-  ].join('\n\n')
+  ].filter(Boolean).join('\n\n')
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([text], { type: 'text/markdown' }))
   link.download = `${props.reportId}.md`
@@ -327,9 +345,13 @@ onUnmounted(() => {
 .voices footer {
   display: flex;
   gap: 12px;
-  align-items: center;
+  align-items: flex-start;
   margin-bottom: 10px;
   font-size: 18px;
+}
+
+.voices footer .fish {
+  margin-top: 5px;
 }
 
 .voices b {

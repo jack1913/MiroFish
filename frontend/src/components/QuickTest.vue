@@ -39,22 +39,7 @@
         <p class="note under">{{ $t('test.caution') }}</p>
         <p v-if="incomplete.length" class="note under">{{ $t('test.incomplete', { names: incomplete.map(person => person.name).join(', ') }) }}</p>
 
-        <article v-for="person in shownPeople" :key="person.agent_id" class="person">
-          <FishMark :stance="person.stance" />
-          <h3>{{ person.name }}</h3>
-          <div class="answers" :class="{ stacked: result.versions.length > 2 }">
-            <div v-for="(answer, index) in person.answers" :key="index">
-              <b>{{ LETTERS[index] }}: {{ answer ? lower($t(`test.${answer.decision}`)) : $t('test.failed') }}</b>
-              <ShortText v-if="answer" :text="[answer.reason, answer.missing && $t('test.missing', { text: answer.missing })].filter(Boolean).join('\n')" />
-            </div>
-          </div>
-        </article>
-        <p v-if="different.length && asked.length > different.length" class="same">
-          <template v-if="!showSame && same.length">{{ $t('test.same', { names: same.map(person => person.name).join(', ') }) }}</template>
-          {{ ' ' }}<button type="button" class="link" @click="showSame = !showSame">{{ $t(showSame ? 'test.hideSame' : 'test.showSame') }}</button>
-        </p>
-
-        <div class="block">
+        <div class="reactions">
           <GroupSelect v-model="group" :people="asked" :label="$t('groups.count')" />
           <div class="scroll">
             <table>
@@ -67,12 +52,27 @@
               <tbody>
                 <tr v-for="row in reactions" :key="row.label">
                   <th scope="row">{{ row.label }}</th>
-                  <td v-for="(count, index) in row.counts" :key="index" :class="{ most: isMost(row.counts, count) }">{{ count }}</td>
+                  <td v-for="(count, index) in row.counts" :key="index">{{ count }}</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
+        <article v-for="person in shownPeople" :key="person.agent_id" class="person">
+          <FishMark :stance="person.stance" />
+          <h3>{{ person.name }} <span v-if="person.type" class="note">{{ typeLabel(person.type) }}</span></h3>
+          <div class="answers" :class="{ stacked: result.versions.length > 2 }">
+            <div v-for="(answer, index) in person.answers" :key="index">
+              <b>{{ LETTERS[index] }}: {{ answer ? lower($t(`test.${answer.decision}`)) : $t('test.failed') }}</b>
+              <ShortText v-if="answer" :text="[answer.reason, answer.missing && $t('test.missing', { text: answer.missing })].filter(Boolean).join('\n')" />
+            </div>
+          </div>
+        </article>
+        <p v-if="different.length && chosen.length > different.length" class="same">
+          <template v-if="!showSame && same.length">{{ $t('test.same', { names: same.map(person => person.name).join(', ') }) }}</template>
+          {{ ' ' }}<button type="button" class="link" @click="showSame = !showSame">{{ $t(showSame ? 'test.hideSame' : 'test.showSame') }}</button>
+        </p>
+
         <div v-if="objections.length" class="block">
           <div class="scroll">
             <table>
@@ -85,7 +85,7 @@
               <tbody>
                 <tr v-for="row in objections" :key="row.label">
                   <th scope="row">{{ row.label }}</th>
-                  <td v-for="(count, index) in row.counts" :key="index" :class="{ most: isMost(row.counts, count) }">{{ count }}</td>
+                  <td v-for="(count, index) in row.counts" :key="index">{{ count }}</td>
                 </tr>
               </tbody>
             </table>
@@ -108,7 +108,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { testMessages } from '../api/simulation'
 import { waitForTask } from '../api/work'
-import { inGroup } from '../utils/groups'
+import { inGroup, typeLabel } from '../utils/groups'
 import { useNumbers } from '../utils/numbers'
 import CompareModes from './CompareModes.vue'
 import FishMark from './FishMark.vue'
@@ -159,8 +159,9 @@ const asked = computed(() => {
   }))
 })
 // 只有对每个版本都有回答的人才能比较
-const comparable = computed(() => asked.value.filter(person => person.answers.every(Boolean)))
-const incomplete = computed(() => asked.value.filter(person => !person.answers.every(Boolean)))
+const chosen = computed(() => asked.value.filter(person => inGroup(person, group.value)))
+const comparable = computed(() => chosen.value.filter(person => person.answers.every(Boolean)))
+const incomplete = computed(() => chosen.value.filter(person => !person.answers.every(Boolean)))
 const differs = (person) => new Set(person.answers.map(answer => answer.decision)).size > 1
 const different = computed(() => comparable.value.filter(differs))
 const same = computed(() => comparable.value.filter(person => !differs(person)))
@@ -176,7 +177,6 @@ const heading = computed(() => {
 })
 
 const shown = (version) => version.answers.filter(answer => inGroup(answer, group.value))
-const isMost = (counts, count) => count === Math.max(...counts) && new Set(counts).size > 1
 
 const reactions = computed(() => {
   const rows = DECISIONS.map(decision => ({
@@ -236,6 +236,15 @@ onMounted(() => {
   grid-template-columns: 38px minmax(0, 1fr);
   gap: 4px 24px;
   margin-top: var(--s5);
+}
+
+.person h3 .note {
+  margin-left: var(--s2);
+  font-weight: 400;
+}
+
+.reactions {
+  margin-bottom: var(--s6);
 }
 
 .person > .fish {

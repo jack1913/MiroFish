@@ -19,7 +19,7 @@
             <template v-else>
               <b>{{ post.author }}</b>
               <ShortText :text="drafts[index]" />
-              <button type="button" class="link" @click="edited.add(index)">{{ $t('plan.changePost') }}</button>
+              <div class="links"><button type="button" class="link" @click="edited.add(index)">{{ $t('plan.changePost') }}</button></div>
             </template>
           </div>
           <button v-if="posts.length > shownPosts.length" type="button" class="link more" @click="allPosts = true">
@@ -48,6 +48,8 @@
       <template v-if="reference">
         <h2>{{ reference.question }}</h2>
         <p class="note under">{{ $t('compare.pollText') }}</p>
+        <p v-if="notPolled.length" class="under">{{ $t('compare.notPolled', { names: notPolled.join(', ') }) }}</p>
+        <p v-if="sameText" class="under">{{ $t('compare.sameText') }}</p>
         <div class="scroll">
           <table class="polls">
             <thead>
@@ -72,10 +74,7 @@
             </tbody>
           </table>
         </div>
-        <p class="note under">
-          <template v-if="unanswered.length">{{ $t('compare.nobody', { answers: unanswered.join(', ') }) }}</template>
-          {{ notPolled.length ? $t('compare.notPolled', { names: notPolled.join(', ') }) : '' }}
-        </p>
+        <p v-if="unanswered.length" class="note under">{{ $t('compare.nobody', { answers: unanswered.join(', ') }) }}</p>
 
         <div v-if="changes.length" class="block">
           <h2>{{ $t('compare.whoChanged') }}</h2>
@@ -236,6 +235,9 @@ const polled = computed(() => versions.value.filter(({ poll }) =>
   poll?.question === reference.value.question && optionNames(poll) === optionNames(reference.value)))
 const notPolled = computed(() => versions.value.filter(version => !polled.value.includes(version)).map(label))
 
+const sameText = computed(() => polled.value.length > 1 &&
+  new Set(polled.value.map(version => JSON.stringify(version.posts))).size === 1)
+
 const rows = computed(() => {
   const row = (text, pick) => ({ label: text, cells: polled.value.map(({ poll }) => pick(poll)) })
   return [
@@ -336,6 +338,10 @@ onMounted(load)
 
 .post {
   margin-top: var(--s3);
+}
+
+.post .links {
+  margin-top: 12px;
 }
 
 .post b {
