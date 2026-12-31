@@ -250,6 +250,8 @@ def read_themes(simulation_id: str) -> Optional[Dict[str, Any]]:
         return None
     with open(_themes_path(root), encoding="utf-8") as f:
         result = json.load(f)
+    if any(isinstance(names, int) for names in result["speakers"].values()):
+        return None  # 较早的版本只保存人数，无法按群体查看
     said = {version.simulation_id: reactions(version.simulation_id) for version in versions}
     current = _signature({version: statements for version, statements in said.items() if statements})
     return _public(result, outdated=current != result["signature"])

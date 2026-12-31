@@ -172,3 +172,11 @@ def test_open_answers_are_grouped_and_linked_to_the_people():
 
     assert [theme["agent_ids"] for theme in result["themes"]] == [[4, 9], [7, 9]]
     assert result["unsorted"] == 0
+
+
+def test_a_count_saved_by_an_older_version_is_offered_again(original):
+    """It held only numbers of speakers, and the page needs their names."""
+    with open(objection_themes._themes_path(original), "w") as f:
+        json.dump({"signature": "x", "themes": [], "speakers": {original: 3}, "unsorted": 0}, f)
+
+    assert _call("get", original, "compare")[1]["data"]["themes"] is None
