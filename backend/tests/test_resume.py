@@ -58,9 +58,9 @@ def survivor():
     """A simulator that outlived the server which started it."""
     process = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", "sim_1"], start_new_session=True)
-    # The kernel publishes the command line shortly after Popen returns.
+    # For a moment after Popen returns, the process still shows the command line of its parent.
     deadline = time.monotonic() + 5
-    while not psutil.Process(process.pid).cmdline() and time.monotonic() < deadline:
+    while "sim_1" not in psutil.Process(process.pid).cmdline() and time.monotonic() < deadline:
         time.sleep(0.01)
     yield process
     process.kill()
