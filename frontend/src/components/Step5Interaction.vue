@@ -117,6 +117,7 @@
         <button type="button" class="wf-link" :disabled="closing" @click="finish">{{ $t('step5.finish') }}</button>
       </div>
 
+      <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
     </div>
   </div>
@@ -135,6 +136,7 @@ import {
 } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import TechnicalLog from './TechnicalLog.vue'
+import TokenUsage from './TokenUsage.vue'
 
 const { t, locale } = useI18n()
 

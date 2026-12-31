@@ -65,6 +65,7 @@
         </template>
       </article>
 
+      <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
     </div>
   </div>
@@ -77,6 +78,7 @@ import { getAgentLog, getReport } from '../api/report'
 import { compareVersions, exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
 import TechnicalLog from './TechnicalLog.vue'
+import TokenUsage from './TokenUsage.vue'
 
 const { t } = useI18n()
 

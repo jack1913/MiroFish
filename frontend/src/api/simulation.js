@@ -198,6 +198,16 @@ export const compareVersions = (simulationId) => {
   return service.get(`/api/simulation/${simulationId}/compare`)
 }
 
+/** 把所有版本中的反对意见归类并统计人数（调用语言模型） */
+export const countThemes = (simulationId) => {
+  return service.post(`/api/simulation/${simulationId}/themes`)
+}
+
+/** 每一步使用的 token */
+export const getTokenUsage = (simulationId) => {
+  return service.get(`/api/simulation/${simulationId}/usage`)
+}
+
 /**
  * 获取历史模拟列表（带项目详情）
  * 用于首页历史项目展示

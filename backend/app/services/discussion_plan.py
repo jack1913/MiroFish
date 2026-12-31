@@ -75,7 +75,7 @@ def _config_path(simulation_id: str) -> str:
     return os.path.join(SimulationManager.SIMULATION_DATA_DIR, simulation_id, "simulation_config.json")
 
 
-def _write_json(path: str, data: Any) -> None:
+def write_json(path: str, data: Any) -> None:
     with open(f"{path}.tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
     os.replace(f"{path}.tmp", path)
@@ -157,7 +157,7 @@ def save_plan(
     for agent in agents:
         agent["excluded"] = agent["agent_id"] in excluded
     config["event_config"]["scheduled_events"] = checked_events
-    _write_json(_config_path(simulation_id), config)
+    write_json(_config_path(simulation_id), config)
 
 
 def poll_results(simulation_id: str) -> Optional[Dict[str, Any]]:
@@ -239,7 +239,7 @@ def create_variant(simulation_id: str, name: str, posts: List[str]) -> Simulatio
     config["simulation_id"] = state.simulation_id
     for post, content in zip(initial_posts, posts):
         post["content"] = content
-    _write_json(_config_path(state.simulation_id), config)
+    write_json(_config_path(state.simulation_id), config)
     state.variant_of = source.variant_of or simulation_id
     state.variant_name = name.strip()
     state.status = SimulationStatus.READY
@@ -247,20 +247,29 @@ def create_variant(simulation_id: str, name: str, posts: List[str]) -> Simulatio
     return state
 
 
-def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
-    """原始版本在前，其余按创建时间排列；尚未讨论的版本没有统计"""
-    from .report_agent import ReportManager
-
+def find_versions(simulation_id: str) -> tuple[str, List[SimulationState]]:
+    """原始版本的编号，以及所有版本：原始版本在前，其余按创建时间排列"""
     manager = SimulationManager()
+    # 先检查目录，因为读取状态会创建它
+    if not os.path.isdir(os.path.dirname(_config_path(simulation_id))):
+        raise LookupError(simulation_id)
     state = manager.get_simulation(simulation_id)
     if state is None:
         raise LookupError(simulation_id)
     root = state.variant_of or simulation_id
-    versions = sorted(
+    return root, sorted(
         (s for s in manager.list_simulations(state.project_id)
          if s.simulation_id == root or s.variant_of == root),
         key=lambda s: (s.simulation_id != root, s.created_at),
     )
+
+
+def compare_versions(simulation_id: str) -> List[Dict[str, Any]]:
+    """每个版本的帖子和统计；尚未讨论的版本没有统计"""
+    from .report_agent import ReportManager
+
+    manager = SimulationManager()
+    _, versions = find_versions(simulation_id)
     result = []
     for version in versions:
         config = manager.get_simulation_config(version.simulation_id) or {}

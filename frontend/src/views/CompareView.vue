@@ -31,6 +31,56 @@
           </div>
         </template>
 
+        <template v-if="discussed.length > 0">
+          <h2>{{ $t('compare.themesTitle') }}</h2>
+          <p class="wf-muted">{{ $t('compare.themesText') }}</p>
+          <template v-if="themes">
+            <p v-if="themes.outdated" class="wf-problem">{{ $t('compare.themesOutdated') }}</p>
+            <p v-if="themes.themes.length === 0">{{ $t('compare.themesNone') }}</p>
+            <div v-else class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{{ $t('compare.objection') }}</th>
+                    <th v-for="version in counted" :key="version.simulation_id" scope="col">{{ label(version) }}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="theme in themes.themes" :key="theme.label">
+                    <th scope="row">{{ theme.label }}</th>
+                    <td v-for="version in counted" :key="version.simulation_id">
+                      {{ $t('compare.people', {
+                        count: theme.versions[version.simulation_id].people,
+                        total: themes.speakers[version.simulation_id]
+                      }) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <details v-for="theme in themes.themes" :key="theme.label">
+              <summary>{{ $t('compare.whoSaid', { theme: theme.label }) }}</summary>
+              <template v-for="version in counted" :key="version.simulation_id">
+                <template v-if="theme.versions[version.simulation_id].statements.length">
+                  <h3>{{ label(version) }}</h3>
+                  <ul>
+                    <li v-for="item in theme.versions[version.simulation_id].statements" :key="item.number">
+                      <strong>{{ item.name }}</strong>: {{ item.text }}
+                    </li>
+                  </ul>
+                </template>
+              </template>
+            </details>
+            <p v-if="themes.unsorted" class="wf-muted">{{ $t('compare.themesUnsorted', { count: themes.unsorted }) }}</p>
+          </template>
+          <p v-if="themesError" class="wf-problem" role="alert">{{ themesError }}</p>
+          <div class="wf-actions">
+            <button type="button" :class="themes ? 'wf-link' : 'wf-button'" :disabled="counting" @click="count">
+              {{ $t(counting ? 'compare.counting' : themes ? 'compare.countAgain' : 'compare.count') }}
+            </button>
+          </div>
+        </template>
+
         <section v-for="version in versions" :key="version.simulation_id">
           <h2>{{ label(version) }}</h2>
           <blockquote v-for="(post, index) in version.posts" :key="index">{{ post }}</blockquote>
@@ -56,6 +106,7 @@
               {{ $t('compare.prepare') }}
             </router-link>
           </div>
+          <TokenUsage :simulationId="version.simulation_id" />
         </section>
       </div>
     </main>
@@ -65,16 +116,36 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { compareVersions } from '../api/simulation'
+import { compareVersions, countThemes } from '../api/simulation'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
+import TokenUsage from '../components/TokenUsage.vue'
 
 const props = defineProps({ simulationId: { type: String, required: true } })
 
 const { t } = useI18n()
 const versions = ref([])
 const error = ref('')
+const themes = ref(null)
+const counting = ref(false)
+const themesError = ref('')
 
 const label = (version) => version.name || t('plan.original')
+
+const discussed = computed(() => versions.value.filter(version => version.statistics))
+const counted = computed(() => versions.value.filter(version => version.simulation_id in themes.value.speakers))
+
+const count = async () => {
+  counting.value = true
+  themesError.value = ''
+  try {
+    const { data } = await countThemes(props.simulationId)
+    themes.value = data
+  } catch (err) {
+    themesError.value = err.message
+  } finally {
+    counting.value = false
+  }
+}
 
 const question = computed(() => versions.value.find(version => version.poll)?.poll.question)
 
@@ -100,6 +171,7 @@ onMounted(async () => {
   try {
     const { data } = await compareVersions(props.simulationId)
     versions.value = data.versions
+    themes.value = data.themes
   } catch (err) {
     error.value = err.message
   }
@@ -157,6 +229,15 @@ td {
 
 td {
   white-space: nowrap;
+}
+
+details {
+  margin-top: 12px;
+}
+
+summary {
+  width: fit-content;
+  cursor: pointer;
 }
 
 section {

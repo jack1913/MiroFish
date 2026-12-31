@@ -11,7 +11,7 @@ from . import simulation_bp
 from .graph import project_lock
 from ..config import Config
 from ..services.zep_entity_reader import ZepEntityReader
-from ..services import discussion_plan
+from ..services import discussion_plan, objection_themes
 from ..services.oasis_profile_generator import OasisProfileGenerator
 from ..services.report_agent import ReportManager
 from ..services.run_export import export_run
@@ -1832,6 +1832,9 @@ def _plan_response(simulation_id: str, action):
         }), 404
     except ValueError as error:
         return jsonify({"success": False, "error": str(error)}), 400
+    except Exception as error:
+        logger.exception("请求失败")
+        return jsonify({"success": False, "error": str(error)}), 500
 
 
 @simulation_bp.route('/<simulation_id>/plan', methods=['POST'])
@@ -1877,8 +1880,15 @@ def create_message_variant(simulation_id: str):
 def compare_message_variants(simulation_id: str):
     """比较同一批人物的所有版本"""
     return _plan_response(simulation_id, lambda: {
-        "versions": discussion_plan.compare_versions(simulation_id)
+        "versions": discussion_plan.compare_versions(simulation_id),
+        "themes": objection_themes.read_themes(simulation_id),
     })
+
+
+@simulation_bp.route('/<simulation_id>/themes', methods=['POST'])
+def count_objection_themes(simulation_id: str):
+    """把所有版本中的反对意见归类，并统计每类由几个人提出（调用语言模型）"""
+    return _plan_response(simulation_id, lambda: objection_themes.count_themes(simulation_id))
 
 
 @simulation_bp.route('/<simulation_id>/usage', methods=['GET'])

@@ -66,6 +66,7 @@
         </button>
       </section>
 
+      <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
     </div>
   </div>
@@ -78,6 +79,7 @@ import { useI18n } from 'vue-i18n'
 import { startSimulation, stopSimulation, getRunStatus, getRunStatusDetail } from '../api/simulation'
 import { checkReport, generateReport } from '../api/report'
 import TechnicalLog from './TechnicalLog.vue'
+import TokenUsage from './TokenUsage.vue'
 
 const router = useRouter()
 const { t } = useI18n()

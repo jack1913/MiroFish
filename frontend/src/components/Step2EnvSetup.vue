@@ -111,6 +111,7 @@
         <button type="button" class="wf-link" @click="$emit('go-back')">{{ $t('step2.back') }}</button>
       </div>
 
+      <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
     </div>
   </div>
@@ -129,6 +130,7 @@ import {
 import DiscussionOptions from './DiscussionOptions.vue'
 import MessageVersions from './MessageVersions.vue'
 import TechnicalLog from './TechnicalLog.vue'
+import TokenUsage from './TokenUsage.vue'
 
 const { t } = useI18n()
 

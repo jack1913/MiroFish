@@ -38,3 +38,15 @@ def test_an_invisible_mark_at_the_start_of_a_file_is_dropped(tmp_path, name):
     path.write_bytes("\ufeff# Zażółć".encode("utf-8"))
 
     assert FileParser.extract_text(str(path)) == "# Zażółć"
+
+
+def test_a_failed_model_call_is_explained(monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("the provider is overloaded")
+
+    monkeypatch.setattr("app.api.simulation.objection_themes.count_themes", fail)
+
+    response = create_app().test_client().post("/api/simulation/sim_1/themes")
+
+    assert response.status_code == 500
+    assert response.get_json() == {"success": False, "error": "the provider is overloaded"}
