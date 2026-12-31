@@ -28,7 +28,8 @@ def _read_text_with_fallback(file_path: str) -> str:
     
     # 首先尝试 UTF-8
     try:
-        return data.decode('utf-8')
+        # Windows 记事本等程序会在开头写入不可见的 BOM；utf-8-sig 会去掉它
+        return data.decode('utf-8-sig')
     except UnicodeDecodeError:
         pass
     
