@@ -8,10 +8,19 @@ const escapeHtml = (text) => text
   .replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;')
 
-const inline = (text) => escapeHtml(text)
+// 当前这次转换中可以打开的编号
+let linkable = {}
+
+/** [P1, I2] 中有原文的编号变为按钮，点击由 SourceDialog 处理 */
+const linkSources = (html) => html.replace(/\[((?:[PI]\d+(?:, )?)+)\]/g, (group, numbers) =>
+  `[${numbers.replace(/[PI]\d+/g, number => linkable[number]
+    ? `<button type="button" class="wf-link" data-source="${number}">${number}</button>`
+    : number)}]`)
+
+const inline = (text) => linkSources(escapeHtml(text)
   .replace(/`([^`]+)`/g, '<code>$1</code>')
   .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-  .replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
+  .replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>'))
 
 const LINE_TYPES = [
   ['heading', /^(#{1,6})\s+(.*)$/],
@@ -39,8 +48,9 @@ const renderTable = (lines) => {
   return `<table><thead>${row(rows[0], 'th')}</thead><tbody>${rows.slice(1).map(cells => row(cells, 'td')).join('')}</tbody></table>`
 }
 
-/** headingOffset: "## x" 变为 <h{2 + offset}> */
-export const renderMarkdown = (content, headingOffset = 1) => {
+/** headingOffset: "## x" 变为 <h{2 + offset}>；sources: 编号 -> 发言 */
+export const renderMarkdown = (content, { headingOffset = 1, sources = {} } = {}) => {
+  linkable = sources
   const html = []
   let block = null
 

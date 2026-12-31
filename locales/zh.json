@@ -148,7 +148,21 @@
     "versionList": "版本",
     "thisVersion": "{name}（当前版本）",
     "original": "原始版本",
-    "compare": "比较各版本"
+    "compare": "比较各版本",
+    "costTitle": "限制费用",
+    "addToGraph": "把发言写入知识图谱",
+    "addToGraphText": "这是讨论中费用最高的部分。报告直接引用帖子，因此没有它也能生成；只是图谱及其检索不包含讨论内容。",
+    "tokenLimit": "达到此 token 数后结束讨论",
+    "tokenLimitNone": "不限制",
+    "tokenLimitText": "每轮结束后检查，因此最后一轮可能略微超出。之后可以继续讨论。不包括报告。",
+    "estimate": "预计用量：约 {total} token（讨论 {discussion}，报告 {report}）。",
+    "estimateMeasured": "根据之前的讨论估算，实际数字可能不同。",
+    "estimateDefault": "根据一次测试粗略估算；完成第一次讨论后会更准确。",
+    "castTitle": "开始之前请检查这些人物",
+    "castSimilar": "{first} 和 {second} 的描述几乎相同。",
+    "castGeneric": "{name} 几乎没有描述，因此反应会很空泛。",
+    "castText": "这样的人物会增加费用，却很少带来新的反应。可以在下方的详情中排除他们。",
+    "knows": "一开始就认识：{names}"
   },
   "compare": {
     "title": "版本比较",
@@ -170,6 +184,20 @@
     "themesOutdated": "上次统计之后又有版本进行了讨论。请重新统计以包含它。",
     "themesUnsorted": "模型未能归类的帖子：{count} 条，未计入表格。"
   },
+  "sources": {
+    "post": "帖子，第 {round} 轮",
+    "quote": "引用帖子，第 {round} 轮",
+    "comment": "评论，第 {round} 轮",
+    "interview": "讨论后的采访",
+    "repliesTo": "回应 {name}",
+    "close": "关闭"
+  },
+  "groups": {
+    "label": "显示",
+    "everyone": "所有人",
+    "stance": "初始态度",
+    "type": "账号类型"
+  },
   "usage": {
     "title": "语言模型用量",
     "text": "由服务商报告的 token 数，包括重试。阅读文档的部分由关于该文档的所有讨论共用。",
@@ -186,7 +214,8 @@
     "step_discussion": "讨论",
     "step_report": "报告",
     "step_questions": "讨论后的提问",
-    "step_comparison": "统计反对意见"
+    "step_comparison": "统计反对意见",
+    "step_graph": "把讨论写入图谱"
   },
   "step3": {
     "title_starting": "正在启动讨论",
@@ -219,7 +248,11 @@
     "kind_QUOTE_POST": "引用回复",
     "kind_CREATE_COMMENT": "评论",
     "roundShort": "第 {round} 轮",
-    "showMore": "显示更早的发言"
+    "showMore": "显示更早的发言",
+    "limitTitle": "已达到 token 上限。",
+    "limitText": "讨论在第 {current}/{total} 轮后结束。可以现在生成报告，也可以继续。",
+    "continue": "从最后一个完整的轮次继续",
+    "continueWithoutLimit": "不设上限继续"
   },
   "step4": {
     "planning": "正在规划报告",
@@ -272,7 +305,15 @@
     "noAnswer": "没有回答。",
     "sendFailed": "无法获得回答：{error}",
     "finishText": "只要还能与人物交谈，模拟就会占用服务器内存。关闭后报告和讨论会保留，但无法再与人物交谈。",
-    "finish": "关闭模拟"
+    "finish": "关闭模拟",
+    "inviteText": "可以让他们带着记忆回来，不会产生新的帖子。",
+    "invite": "让参与者回来",
+    "inviting": "正在恢复……",
+    "premortem": "问所有人：为什么失败了？",
+    "premortemText": "准备一个能引出人们不会主动提及的风险的问题。请在下方检查后发送。",
+    "premortemQuestion": "假设一年后这个计划失败了。从你的角度看，主要原因是什么？请说出一件发生的事，以及你自己做了什么。",
+    "groupAnswers": "按主题归类回答并统计人数（会再次调用模型）",
+    "unsorted": "模型未能归类的回答：{count} 条。"
   },
   "graph": {
     "panelTitle": "关系图",

@@ -67,6 +67,12 @@ def estimate(simulation_id: str, rounds: int, excluded: List[int], poll: bool, a
     if config is None:
         raise LookupError(simulation_id)
     state = manager.get_simulation(simulation_id)
+    # 与 start_simulation 相同：不会超过计划的长度
+    time_config = config.get("time_config", {})
+    planned = int(
+        time_config.get("total_simulation_hours", 72) * 60 / time_config.get("minutes_per_round", 30)
+    )
+    rounds = max(0, min(rounds, planned))
     turns = expected_turns(config, rounds, excluded, state.enable_twitter + state.enable_reddit)
     history = {step: _measured(step) for step in TOKENS_PER_TURN}
     per_turn = {

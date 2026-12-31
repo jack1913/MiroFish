@@ -14,6 +14,11 @@
         {{ $t('step3.failedTurnsText', { failed: status.failed_turns, total: status.turns, error: status.last_turn_error }) }}
       </p>
 
+      <p v-if="phase === 'finished' && status.token_limit_reached" class="wf-problem">
+        <strong>{{ $t('step3.limitTitle') }}</strong>
+        {{ $t('step3.limitText', { current: currentRound, total: status.total_rounds }) }}
+      </p>
+
       <template v-if="phase === 'running' || phase === 'saving'">
         <progress class="wf-progress" max="100" :value="phase === 'saving' ? undefined : percent"></progress>
         <p v-if="phase === 'running'" class="wf-muted" role="status">
@@ -27,6 +32,9 @@
         </router-link>
         <button v-if="phase === 'finished' && !reportInProgress" type="button" :class="reportId ? 'wf-link' : 'wf-button'" :disabled="creatingReport" @click="createReport">
           {{ creatingReport ? $t('step3.creatingReport') : $t(reportId ? 'step3.newReport' : 'step3.createReport') }}
+        </button>
+        <button v-if="canContinue" type="button" :class="phase === 'failed' ? 'wf-button' : 'wf-link'" :disabled="resuming" @click="resume">
+          {{ $t(status.token_limit_reached ? 'step3.continueWithoutLimit' : 'step3.continue') }}
         </button>
         <button v-if="phase === 'running'" type="button" class="wf-link" :disabled="stopping" @click="stop">
           {{ stopping ? $t('step3.stopping') : $t('step3.stop') }}
@@ -108,6 +116,7 @@ const actions = ref([])
 const error = ref('')
 const notice = ref('')
 const stopping = ref(false)
+const resuming = ref(false)
 const creatingReport = ref(false)
 const reportId = ref(null)
 const reportInProgress = ref(false)
@@ -120,6 +129,10 @@ let active = true
 const currentRound = computed(() =>
   Math.max(status.value.twitter_current_round || 0, status.value.reddit_current_round || 0))
 const percent = computed(() => status.value.total_rounds ? (currentRound.value / status.value.total_rounds) * 100 : 0)
+
+// 中断、被停止或达到上限的讨论可以从最后一个完成的轮次继续
+const canContinue = computed(() => ['finished', 'failed'].includes(phase.value) && status.value.can_resume &&
+  (status.value.runner_status !== 'completed' || status.value.token_limit_reached))
 
 const manyFailedTurns = computed(() => status.value.failed_turns > status.value.turns * FAILED_TURNS_LIMIT)
 
@@ -222,6 +235,27 @@ const start = async () => {
     phase.value = 'failed'
     error.value = err.message
     addLog(t('log.startException', { error: err.message }))
+  }
+}
+
+const resume = async () => {
+  resuming.value = true
+  notice.value = ''
+  try {
+    await startSimulation({
+      simulation_id: props.simulationId,
+      platform: 'parallel',
+      resume: true,
+      ignore_limit: Boolean(status.value.token_limit_reached),
+      enable_graph_memory_update: true
+    })
+    error.value = ''
+    phase.value = 'running'
+    await poll()
+  } catch (err) {
+    notice.value = err.message
+  } finally {
+    resuming.value = false
   }
 }
 

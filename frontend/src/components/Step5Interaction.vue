@@ -10,6 +10,13 @@
       <div v-if="peopleAvailable === false" class="wf-problem">
         <strong>{{ $t('step5.closedTitle') }}</strong>
         {{ $t('step5.closedText') }}
+        <template v-if="canInvite">
+          {{ $t('step5.inviteText') }}
+          <button type="button" class="wf-link" :disabled="inviting" @click="invite">
+            {{ $t(inviting ? 'step5.inviting' : 'step5.invite') }}
+          </button>
+        </template>
+        <p v-if="inviteError" role="alert">{{ inviteError }}</p>
       </div>
 
       <div class="modes" role="group" :aria-label="$t('step5.title')">
@@ -62,6 +69,8 @@
 
       <!-- 调查 -->
       <section v-else>
+        <button type="button" class="wf-link" @click="preparePremortem">{{ $t('step5.premortem') }}</button>
+        <p class="wf-muted">{{ $t('step5.premortemText') }}</p>
         <form @submit.prevent="runSurvey">
           <label class="field">
             <span>{{ $t('step5.surveyQuestion') }}</span>
@@ -71,11 +80,15 @@
             <span>{{ $t('step5.surveyOptions') }}</span>
             <textarea v-model="surveyOptions" rows="3" :placeholder="$t('plan.optionsExample')"></textarea>
           </label>
+          <label v-if="!surveyOptions.trim()" class="check">
+            <input v-model="groupAnswers" type="checkbox" /> {{ $t('step5.groupAnswers') }}
+          </label>
 
           <fieldset>
             <legend>{{ $t('step5.recipients', { count: recipients.length, total: people.length }) }}</legend>
             <button type="button" class="wf-link" @click="recipients = people.map(person => person.id)">{{ $t('step5.selectAll') }}</button>
             <button type="button" class="wf-link" @click="recipients = []">{{ $t('step5.selectNone') }}</button>
+            <GroupSelect v-model="recipientGroup" :people="people" />
             <div class="recipients">
               <label v-for="person in people" :key="person.id">
                 <input v-model="recipients" type="checkbox" :value="person.id" /> {{ person.name }}
@@ -94,7 +107,8 @@
         <template v-if="answers.length > 0">
           <h2>{{ $t('step5.answers', { count: answers.length }) }}</h2>
           <p>{{ answeredQuestion }}</p>
-          <template v-if="counts">
+          <GroupSelect v-model="answerGroup" :people="answers" />
+          <template v-if="counts.length">
             <table>
               <tbody>
                 <tr v-for="row in counts" :key="row.option">
@@ -104,8 +118,9 @@
               </tbody>
             </table>
             <p class="wf-muted">{{ $t('step5.countCaution') }}</p>
+            <p v-if="themes?.unsorted" class="wf-muted">{{ $t('step5.unsorted', { count: themes.unsorted }) }}</p>
           </template>
-          <div v-for="answer in answers" :key="answer.agent_id" class="message">
+          <div v-for="answer in shownAnswers" :key="answer.agent_id" class="message">
             <strong>{{ answer.name }}<template v-if="answer.choice">: {{ answer.choice }}</template></strong>
             <div class="wf-prose" v-html="renderMarkdown(answer.text || $t('step5.noAnswer'))"></div>
           </div>
@@ -124,17 +139,21 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { chatWithReport } from '../api/report'
 import {
   askPeople,
   closeSimulationEnv,
   getEnvStatus,
+  getRunStatus,
   getSimulationConfig,
-  getSimulationProfilesRealtime
+  getSimulationProfilesRealtime,
+  startSimulation
 } from '../api/simulation'
+import { inGroup } from '../utils/groups'
 import { renderMarkdown } from '../utils/markdown'
+import GroupSelect from './GroupSelect.vue'
 import TechnicalLog from './TechnicalLog.vue'
 import TokenUsage from './TokenUsage.vue'
 
@@ -164,11 +183,39 @@ const messageList = ref(null)
 const surveyQuestion = ref('')
 const surveyOptions = ref('')
 const answeredQuestion = ref('')
-const counts = ref(null)
+const options = ref([]) // 上一次调查的选项
+const themes = ref(null)
+const groupAnswers = ref(true)
+const recipientGroup = ref('')
+const answerGroup = ref('')
+const canInvite = ref(false)
+const inviting = ref(false)
+const inviteError = ref('')
 const recipients = ref([])
 const answers = ref([])
 const surveying = ref(false)
 const surveyError = ref('')
+
+const shownAnswers = computed(() => answers.value.filter(answer => inGroup(answer, answerGroup.value)))
+
+// 选项或主题 -> 所选群体中的人数
+const counts = computed(() => {
+  const shown = new Set(shownAnswers.value.map(answer => answer.agent_id))
+  if (themes.value) {
+    return themes.value.themes.map(({ label, agent_ids }) => ({
+      option: label, count: agent_ids.filter(id => shown.has(id)).length
+    }))
+  }
+  if (!options.value.length) return []
+  const chose = (choice) => shownAnswers.value.filter(answer => answer.choice === choice).length
+  return [
+    ...options.value.map(option => ({ option, count: chose(option) })),
+    { option: unsure.value, count: chose(unsure.value) },
+    { option: t('report.pollUnclear'), count: chose(null) }
+  ]
+})
+// 服务器返回的"不知道"使用提问时的语言
+const unsure = ref('')
 
 const currentPerson = computed(() => people.value.find(person => person.id === partner.value))
 const partnerName = computed(() => partner.value === AUTHOR ? t('step5.author') : currentPerson.value?.name)
@@ -235,18 +282,23 @@ const runSurvey = async () => {
   surveyError.value = ''
   const text = surveyQuestion.value.trim()
   try {
+    const lines = surveyOptions.value.split('\n').map(line => line.trim()).filter(Boolean)
     const { data } = await askPeople(props.simulationId, {
       question: text,
-      options: surveyOptions.value.split('\n').map(line => line.trim()).filter(Boolean),
-      agent_ids: [...recipients.value]
+      options: lines,
+      agent_ids: [...recipients.value],
+      group_answers: groupAnswers.value && lines.length === 0
     })
     answeredQuestion.value = text
-    answers.value = data.answers
-    counts.value = data.counts && [
-      ...data.counts.options,
-      { option: t('report.pollUnsure'), count: data.counts.unsure },
-      { option: t('report.pollUnclear'), count: data.counts.unclear }
-    ]
+    options.value = lines
+    unsure.value = t('report.pollUnsure')
+    themes.value = data.themes
+    answerGroup.value = ''
+    const byId = new Map(people.value.map(person => [person.id, person]))
+    answers.value = data.answers.map(answer => {
+      const { stance, type } = byId.get(answer.agent_id)
+      return { ...answer, stance, type }
+    })
   } catch (err) {
     surveyError.value = t('step5.sendFailed', { error: err.message })
     emit('add-log', t('log.surveySendFailed', { error: err.message }))
@@ -254,6 +306,44 @@ const runSurvey = async () => {
     surveying.value = false
   }
 }
+
+const preparePremortem = () => {
+  surveyQuestion.value = t('step5.premortemQuestion')
+  surveyOptions.value = ''
+  groupAnswers.value = true
+  recipientGroup.value = ''
+  recipients.value = people.value.map(person => person.id)
+}
+
+watch(recipientGroup, (key) => {
+  recipients.value = people.value.filter(person => inGroup(person, key)).map(person => person.id)
+})
+
+// 恢复账号的记忆并重新打开环境；讨论已经结束，因此不会产生新的发言
+const invite = async () => {
+  inviting.value = true
+  inviteError.value = ''
+  try {
+    await startSimulation({
+      simulation_id: props.simulationId, platform: 'parallel', resume: true, enable_graph_memory_update: true
+    })
+    while (active) {
+      await new Promise(resolve => setTimeout(resolve, 2000))
+      const { data } = await getRunStatus(props.simulationId)
+      if (data.runner_status === 'failed') throw new Error(data.error)
+      if ((await getEnvStatus({ simulation_id: props.simulationId })).data.env_alive) break
+    }
+    await loadPeople(props.simulationId)
+  } catch (err) {
+    emit('add-log', err.message)
+    inviteError.value = err.message
+  } finally {
+    inviting.value = false
+  }
+}
+
+let active = true
+onUnmounted(() => { active = false })
 
 const finish = async () => {
   closing.value = true
@@ -271,14 +361,20 @@ const finish = async () => {
 
 const loadPeople = async (simulationId) => {
   try {
-    const [profiles, environment, config] = await Promise.all([
+    const [profiles, environment, config, run] = await Promise.all([
       getSimulationProfilesRealtime(simulationId),
       getEnvStatus({ simulation_id: simulationId }),
-      getSimulationConfig(simulationId)
+      getSimulationConfig(simulationId),
+      getRunStatus(simulationId)
     ])
+    // 只有讨论正常结束时，恢复才不会继续产生费用较高的轮次
+    canInvite.value = run.data.can_resume && run.data.runner_status === 'completed'
+    const configs = new Map(config.data.agent_configs.map(agent => [agent.agent_id, agent]))
     const excluded = new Set(config.data.agent_configs.filter(agent => agent.excluded).map(agent => agent.agent_id))
     people.value = (profiles.data.profiles || [])
-      .map((profile, id) => ({ id, name: profile.name, bio: profile.bio }))
+      .map((profile, id) => ({
+        id, name: profile.name, bio: profile.bio, stance: configs.get(id)?.stance, type: configs.get(id)?.entity_type
+      }))
       .filter(person => !excluded.has(person.id))
       .sort((a, b) => a.name.localeCompare(b.name, locale.value))
     peopleAvailable.value = environment.data.env_alive
@@ -364,6 +460,15 @@ td {
 
 .examples button {
   text-align: left;
+}
+
+.check {
+  display: block;
+  margin-bottom: 12px;
+}
+
+.check input {
+  accent-color: #000;
 }
 
 fieldset {

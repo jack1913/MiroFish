@@ -50,6 +50,11 @@ export const getReport = (reportId) => {
   return service.get(`/api/report/${reportId}`)
 }
 
+/** 报告引用的编号对应的发言和采访 */
+export const getReportSources = (reportId) => {
+  return service.get(`/api/report/${reportId}/sources`)
+}
+
 /**
  * 与 Report Agent 对话
  * @param {Object} data - { simulation_id, message, chat_history? }

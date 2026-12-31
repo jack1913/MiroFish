@@ -54,7 +54,7 @@
         <template v-for="(section, index) in outline.sections" :key="index">
           <section v-if="sections[index + 1]" :id="`section-${index + 1}`">
             <h2>{{ section.title }}</h2>
-            <div class="wf-prose" v-html="renderSection(sections[index + 1])"></div>
+            <div class="wf-prose" v-html="renderSection(sections[index + 1])" @click="sourceDialog.open"></div>
             <details v-if="questions[index + 1]?.length" class="wf-muted">
               <summary>{{ $t('step4.questions', { count: questions[index + 1].length }) }}</summary>
               <ul>
@@ -65,6 +65,7 @@
         </template>
       </article>
 
+      <SourceDialog ref="sourceDialog" :sources="sources" />
       <TokenUsage v-if="simulationId" :simulationId="simulationId" />
       <TechnicalLog :logs="systemLogs" />
     </div>
@@ -74,9 +75,10 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { getAgentLog, getReport } from '../api/report'
+import { getAgentLog, getReport, getReportSources } from '../api/report'
 import { compareVersions, exportUrl } from '../api/simulation'
 import { renderMarkdown } from '../utils/markdown'
+import SourceDialog from './SourceDialog.vue'
 import TechnicalLog from './TechnicalLog.vue'
 import TokenUsage from './TokenUsage.vue'
 
@@ -96,6 +98,8 @@ const MAX_FAILED_REQUESTS = 5
 const outline = ref(null)
 const sections = ref({})
 const questions = ref({})
+const sources = ref({})
+const sourceDialog = ref(null)
 const complete = ref(false)
 const error = ref('')
 
@@ -118,7 +122,8 @@ watch(() => props.simulationId, async (simulationId) => {
 const writtenCount = computed(() => Object.keys(sections.value).length)
 
 // 章节标题已单独显示
-const renderSection = (content) => renderMarkdown(content.replace(/^\s*##\s+.+\n+/, ''))
+const renderSection = (content) => renderMarkdown(
+  content.replace(/^\s*##\s+.+\n+/, ''), { sources: sources.value })
 
 const applyLog = (log) => {
   const { action, details = {}, section_index: index } = log
@@ -137,6 +142,9 @@ const poll = async () => {
   try {
     const { data } = await getAgentLog(props.reportId, nextLine)
     data.logs.forEach(applyLog)
+    if (data.logs.some(log => log.action === 'section_complete')) {
+      sources.value = (await getReportSources(props.reportId)).data
+    }
     nextLine = data.from_line + data.logs.length
 
     // 没有任何日志：报告可能不存在，此时请求会失败

@@ -36,6 +36,13 @@
       <!-- 人物 -->
       <section v-if="profiles.length > 0">
         <h2 v-if="!ready">{{ $t('step2.peopleTitle') }}</h2>
+        <div v-if="castProblems.length" class="wf-problem">
+          <strong>{{ $t('plan.castTitle') }}</strong>
+          <ul>
+            <li v-for="problem in castProblems" :key="problem">{{ problem }}</li>
+          </ul>
+          {{ $t('plan.castText') }}
+        </div>
         <ul class="people">
           <li v-for="person in visiblePeople" :key="person.id">
             <details>
@@ -49,6 +56,7 @@
                 <p v-if="person.interested_topics?.length" class="wf-muted">
                   {{ $t('step2.interests', { topics: person.interested_topics.join(', ') }) }}
                 </p>
+                <p v-if="person.knows.length" class="wf-muted">{{ $t('plan.knows', { names: person.knows.join(', ') }) }}</p>
                 <p class="wf-muted persona">{{ person.persona }}</p>
                 <button v-if="ready" type="button" class="wf-link" @click="toggleExcluded(person.id)">
                   {{ person.excluded ? $t('plan.include') : $t('plan.exclude') }}
@@ -96,6 +104,14 @@
           :beforeCreate="saveBeforeCopy"
         />
 
+        <p v-if="estimate" class="wf-muted">
+          {{ $t('plan.estimate', {
+            total: tokens(estimate.discussion + estimate.graph + estimate.report),
+            discussion: tokens(estimate.discussion + estimate.graph),
+            report: tokens(estimate.report)
+          }) }}
+          {{ $t(estimate.earlier_runs ? 'plan.estimateMeasured' : 'plan.estimateDefault') }}
+        </p>
         <p v-if="planError" class="wf-problem" role="alert">{{ planError }}</p>
         <p v-if="alreadyRun" class="wf-problem">
           <strong>{{ $t('step2.alreadyRunTitle') }}</strong>
@@ -118,9 +134,11 @@
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
+  checkCast,
+  estimateTokens,
   prepareSimulation,
   getPrepareStatus,
   getSimulationProfilesRealtime,
@@ -132,7 +150,7 @@ import MessageVersions from './MessageVersions.vue'
 import TechnicalLog from './TechnicalLog.vue'
 import TokenUsage from './TokenUsage.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const props = defineProps({
   simulationId: String,
@@ -157,7 +175,9 @@ const stanceFilter = ref(null)
 const showAll = ref(false)
 const rounds = ref(40)
 const excluded = ref([])
-const plan = ref({ question: '', options: '', events: [] })
+const plan = ref({ question: '', options: '', events: [], addToGraph: true, tokenLimit: null })
+const cast = ref({ similar: [], generic: [] })
+const estimate = ref(null)
 const planError = ref('')
 const starting = ref(false)
 
@@ -177,8 +197,19 @@ const people = computed(() => {
     ...profile,
     id: index,
     stance: configs.get(index)?.stance,
-    excluded: excluded.value.includes(index)
+    excluded: excluded.value.includes(index),
+    knows: (simulationConfig.value?.relationships || [])
+      .filter(pair => pair.accounts.includes(index))
+      .map(pair => profiles.value[pair.accounts.find(id => id !== index)]?.name)
   })).filter(person => !stanceFilter.value || person.stance === stanceFilter.value)
+})
+
+const castProblems = computed(() => {
+  const name = (id) => profiles.value[id]?.name
+  return [
+    ...cast.value.similar.map(([first, second]) => t('plan.castSimilar', { first: name(first), second: name(second) })),
+    ...cast.value.generic.map(id => t('plan.castGeneric', { name: name(id) }))
+  ]
 })
 
 const participants = computed(() => profiles.value
@@ -209,6 +240,33 @@ const stanceLabel = (stance) => t(`step2.stance_${stance}`)
 
 // 实测：62 个账号、40 轮约 28 分钟，其中包括写入图谱
 const estimateMinutes = (count) => Math.max(1, Math.round(count * profiles.value.length * 0.011))
+
+const tokens = (count) => count.toLocaleString(locale.value, {
+  notation: 'compact', compactDisplay: 'long', maximumSignificantDigits: 2
+})
+
+// 只是提示：失败时不影响开始讨论
+const loadHint = async (target, request) => {
+  try {
+    target.value = (await request).data
+  } catch (err) {
+    addLog(err.message)
+  }
+}
+
+watch([ready, excluded], () => {
+  if (ready.value) loadHint(cast, checkCast(props.simulationId, excluded.value))
+})
+
+watch([ready, excluded, rounds, () => plan.value.addToGraph, () => plan.value.question.trim() !== ''], () => {
+  if (!ready.value) return
+  loadHint(estimate, estimateTokens(props.simulationId, {
+    rounds: rounds.value,
+    excluded: excluded.value.join(','),
+    poll: plan.value.question.trim() !== '',
+    add_to_graph: plan.value.addToGraph
+  }))
+})
 
 const addLog = (message) => {
   if (!message || message === lastLogged) return
@@ -302,7 +360,9 @@ const readPlan = (config) => {
   plan.value = {
     question: config.poll?.question || '',
     options: (config.poll?.options || []).join('\n'),
-    events: (config.event_config.scheduled_events || []).map(event => ({ ...event }))
+    events: (config.event_config.scheduled_events || []).map(event => ({ ...event })),
+    addToGraph: config.add_to_graph !== false,
+    tokenLimit: config.token_limit || null
   }
 }
 
@@ -318,7 +378,9 @@ const save = () => {
   return savePlan(props.simulationId, {
     excluded: excluded.value,
     events,
-    poll: question.trim() || lines.length > 0 ? { question, options: lines } : null
+    poll: question.trim() || lines.length > 0 ? { question, options: lines } : null,
+    add_to_graph: plan.value.addToGraph,
+    token_limit: plan.value.tokenLimit || null
   })
 }
 

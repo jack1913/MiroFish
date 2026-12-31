@@ -72,6 +72,13 @@ def test_earlier_discussions_replace_the_default(simulation):
     assert data["discussion"] == 14 * 100
 
 
+def test_the_estimate_never_goes_beyond_the_planned_length(simulation):
+    _, planned = _get(simulation, "estimate?rounds=72")
+
+    assert _get(simulation, "estimate?rounds=999999999999")[1] == planned
+    assert _get(simulation, "estimate?rounds=-5")[1]["discussion"] == 0
+
+
 def test_wrong_requests_are_refused(simulation):
     assert _get(simulation, "estimate?excluded=x")[0] == 400
     assert create_app().test_client().get("/api/simulation/sim_missing/estimate").status_code == 404

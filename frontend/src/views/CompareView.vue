@@ -36,6 +36,7 @@
           <p class="wf-muted">{{ $t('compare.themesText') }}</p>
           <template v-if="themes">
             <p v-if="themes.outdated" class="wf-problem">{{ $t('compare.themesOutdated') }}</p>
+            <GroupSelect v-model="group" :people="people" />
             <p v-if="themes.themes.length === 0">{{ $t('compare.themesNone') }}</p>
             <div v-else class="scroll">
               <table>
@@ -50,8 +51,8 @@
                     <th scope="row">{{ theme.label }}</th>
                     <td v-for="version in counted" :key="version.simulation_id">
                       {{ $t('compare.people', {
-                        count: theme.versions[version.simulation_id].people,
-                        total: themes.speakers[version.simulation_id]
+                        count: new Set(said(theme, version).map(item => item.name)).size,
+                        total: themes.speakers[version.simulation_id].filter(selected).length
                       }) }}
                     </td>
                   </tr>
@@ -61,10 +62,10 @@
             <details v-for="theme in themes.themes" :key="theme.label">
               <summary>{{ $t('compare.whoSaid', { theme: theme.label }) }}</summary>
               <template v-for="version in counted" :key="version.simulation_id">
-                <template v-if="theme.versions[version.simulation_id].statements.length">
+                <template v-if="said(theme, version).length">
                   <h3>{{ label(version) }}</h3>
                   <ul>
-                    <li v-for="item in theme.versions[version.simulation_id].statements" :key="item.number">
+                    <li v-for="item in said(theme, version)" :key="item.number">
                       <strong>{{ item.name }}</strong>: {{ item.text }}
                     </li>
                   </ul>
@@ -117,8 +118,10 @@
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { compareVersions, countThemes } from '../api/simulation'
+import GroupSelect from '../components/GroupSelect.vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 import TokenUsage from '../components/TokenUsage.vue'
+import { inGroup } from '../utils/groups'
 
 const props = defineProps({ simulationId: { type: String, required: true } })
 
@@ -133,6 +136,14 @@ const label = (version) => version.name || t('plan.original')
 
 const discussed = computed(() => versions.value.filter(version => version.statistics))
 const counted = computed(() => versions.value.filter(version => version.simulation_id in themes.value.speakers))
+
+// 所有版本中的人物相同，名字也相同
+const people = computed(() => [...new Map(
+  versions.value.flatMap(version => version.people).map(person => [person.name, person])
+).values()])
+const group = ref('')
+const selected = (name) => inGroup(people.value.find(person => person.name === name), group.value)
+const said = (theme, version) => theme.versions[version.simulation_id].statements.filter(item => selected(item.name))
 
 const count = async () => {
   counting.value = true

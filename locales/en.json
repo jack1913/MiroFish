@@ -148,7 +148,21 @@
     "versionList": "Versions",
     "thisVersion": "{name} (this one)",
     "original": "Original",
-    "compare": "Compare the versions"
+    "compare": "Compare the versions",
+    "costTitle": "Limit the cost",
+    "addToGraph": "Add what people say to the knowledge graph",
+    "addToGraphText": "This is the most expensive part of a discussion. The report quotes the posts themselves, so it also works without it; only the graph and the search in it leave out the discussion.",
+    "tokenLimit": "Stop the discussion after this many tokens",
+    "tokenLimitNone": "No limit",
+    "tokenLimitText": "Checked after every round, so the last round can go slightly over. You can continue later. The report is not included.",
+    "estimate": "Expected use: about {total} tokens ({discussion} for the discussion, {report} for a report).",
+    "estimateMeasured": "Based on your earlier discussions; the real number can differ.",
+    "estimateDefault": "A rough estimate from one test run; it becomes better after your first discussion.",
+    "castTitle": "Look at these people before you start",
+    "castSimilar": "{first} and {second} are described in almost the same way.",
+    "castGeneric": "{name} has almost no description, so the reactions will be general.",
+    "castText": "Such people add cost but few new reactions. You can leave them out in their details below.",
+    "knows": "Knows from the start: {names}"
   },
   "compare": {
     "title": "Compared versions",
@@ -170,6 +184,20 @@
     "themesOutdated": "A version has been discussed since this count. Count again to include it.",
     "themesUnsorted": "Posts that the model could not sort: {count}. They are not in the table."
   },
+  "sources": {
+    "post": "post, round {round}",
+    "quote": "quoted post, round {round}",
+    "comment": "comment, round {round}",
+    "interview": "interview after the discussion",
+    "repliesTo": "Answers {name}",
+    "close": "Close"
+  },
+  "groups": {
+    "label": "Show answers of",
+    "everyone": "Everyone",
+    "stance": "Attitude at the start",
+    "type": "Kind of account"
+  },
   "usage": {
     "title": "Language model use",
     "text": "Tokens reported by the provider, including repeated attempts. Reading the document is shared by all discussions about it.",
@@ -186,7 +214,8 @@
     "step_discussion": "Discussion",
     "step_report": "Report",
     "step_questions": "Questions afterwards",
-    "step_comparison": "Counting objections"
+    "step_comparison": "Counting objections",
+    "step_graph": "Adding the discussion to the graph"
   },
   "step3": {
     "title_starting": "Starting the discussion",
@@ -219,7 +248,11 @@
     "kind_QUOTE_POST": "quote reply",
     "kind_CREATE_COMMENT": "comment",
     "roundShort": "round {round}",
-    "showMore": "Show older"
+    "showMore": "Show older",
+    "limitTitle": "The token limit was reached.",
+    "limitText": "The discussion ended after round {current} of {total}. You can create a report now or continue.",
+    "continue": "Continue from the last complete round",
+    "continueWithoutLimit": "Continue without a limit"
   },
   "step4": {
     "planning": "Planning the report",
@@ -272,7 +305,15 @@
     "noAnswer": "No answer.",
     "sendFailed": "No answer could be obtained: {error}",
     "finishText": "As long as you can talk to the people, the simulation uses server memory. After you close it, the report and the discussion stay, but the people cannot be interviewed again.",
-    "finish": "Close the simulation"
+    "finish": "Close the simulation",
+    "inviteText": "You can bring them back with their memories. That does not add new posts.",
+    "invite": "Bring the people back",
+    "inviting": "Bringing them back…",
+    "premortem": "Ask everyone: why did this fail?",
+    "premortemText": "Prepares a question that brings out risks people do not mention on their own. Check it below, then send it.",
+    "premortemQuestion": "Imagine it is one year later and this plan has failed. From where you stand, what was the main reason? Name one thing that happened, and say what you did yourself.",
+    "groupAnswers": "Group the answers by theme and count the people (uses the model once more)",
+    "unsorted": "Answers that the model could not sort: {count}."
   },
   "graph": {
     "panelTitle": "Connections",

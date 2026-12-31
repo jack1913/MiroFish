@@ -172,7 +172,7 @@ export const getEnvStatus = (data) => {
 
 /**
  * 讨论后提问；有选项时服务器统计答案
- * @param {Object} data - { question, options, agent_ids }
+ * @param {Object} data - { question, options, agent_ids, group_answers }
  */
 export const askPeople = (simulationId, data) => {
   return service.post(`/api/simulation/${simulationId}/ask`, data)
@@ -180,7 +180,7 @@ export const askPeople = (simulationId, data) => {
 
 /**
  * 保存讨论计划
- * @param {Object} data - { excluded, events, poll }
+ * @param {Object} data - { excluded, events, poll, add_to_graph, token_limit }
  */
 export const savePlan = (simulationId, data) => {
   return service.post(`/api/simulation/${simulationId}/plan`, data)
@@ -201,6 +201,19 @@ export const compareVersions = (simulationId) => {
 /** 把所有版本中的反对意见归类并统计人数（调用语言模型） */
 export const countThemes = (simulationId) => {
   return service.post(`/api/simulation/${simulationId}/themes`)
+}
+
+/**
+ * 讨论开始前估计 token 用量
+ * @param {Object} params - { rounds, excluded, poll, add_to_graph }
+ */
+export const estimateTokens = (simulationId, params) => {
+  return service.get(`/api/simulation/${simulationId}/estimate`, { params })
+}
+
+/** 几乎相同或内容空泛的人物 */
+export const checkCast = (simulationId, excluded) => {
+  return service.get(`/api/simulation/${simulationId}/cast-check`, { params: { excluded: excluded.join(',') } })
 }
 
 /** 每一步使用的 token */

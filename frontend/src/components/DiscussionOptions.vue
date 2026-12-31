@@ -37,6 +37,23 @@
       </div>
       <button type="button" class="wf-link" @click="addEvent">{{ $t('plan.addEvent') }}</button>
     </details>
+
+    <!-- 费用 -->
+    <details :open="!plan.addToGraph || Boolean(plan.tokenLimit)">
+      <summary>{{ $t('plan.costTitle') }}</summary>
+      <label class="check">
+        <input v-model="plan.addToGraph" type="checkbox" />
+        <span>
+          {{ $t('plan.addToGraph') }}
+          <span class="wf-muted">{{ $t('plan.addToGraphText') }}</span>
+        </span>
+      </label>
+      <label class="field">
+        <span>{{ $t('plan.tokenLimit') }}</span>
+        <input v-model.number="plan.tokenLimit" type="number" min="1" step="1000" :placeholder="$t('plan.tokenLimitNone')" />
+      </label>
+      <p class="wf-muted">{{ $t('plan.tokenLimitText') }}</p>
+    </details>
   </section>
 </template>
 
@@ -56,6 +73,24 @@ const addEvent = () => plan.value.events.push({
 </script>
 
 <style scoped>
+.check {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.check input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  accent-color: #000;
+}
+
+.check .wf-muted {
+  display: block;
+}
+
 .event {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);

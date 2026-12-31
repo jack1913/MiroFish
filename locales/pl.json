@@ -148,7 +148,21 @@
     "versionList": "Wersje",
     "thisVersion": "{name} (ta wersja)",
     "original": "Oryginał",
-    "compare": "Porównaj wersje"
+    "compare": "Porównaj wersje",
+    "costTitle": "Ogranicz koszt",
+    "addToGraph": "Dodawaj wypowiedzi do grafu wiedzy",
+    "addToGraphText": "To najdroższa część dyskusji. Raport cytuje same wpisy, więc działa też bez tego; jedynie graf i jego przeszukiwanie nie obejmą dyskusji.",
+    "tokenLimit": "Zakończ dyskusję po tylu tokenach",
+    "tokenLimitNone": "Bez limitu",
+    "tokenLimitText": "Sprawdzany po każdej rundzie, więc ostatnia może go nieco przekroczyć. Dyskusję można później kontynuować. Limit nie obejmuje raportu.",
+    "estimate": "Przewidywane zużycie: około {total} tokenów ({discussion} na dyskusję, {report} na raport).",
+    "estimateMeasured": "Na podstawie wcześniejszych dyskusji; rzeczywista liczba może być inna.",
+    "estimateDefault": "Zgrubny szacunek z jednego testu; po pierwszej dyskusji będzie dokładniejszy.",
+    "castTitle": "Zanim zaczniesz, przyjrzyj się tym osobom",
+    "castSimilar": "{first} i {second} mają prawie taki sam opis.",
+    "castGeneric": "{name} ma bardzo krótki opis, więc reakcje będą ogólnikowe.",
+    "castText": "Takie osoby zwiększają koszt, a wnoszą mało nowych reakcji. Możesz je pominąć w ich szczegółach poniżej.",
+    "knows": "Od początku zna: {names}"
   },
   "compare": {
     "title": "Porównanie wersji",
@@ -170,6 +184,20 @@
     "themesOutdated": "Od tego liczenia przeprowadzono kolejną dyskusję. Policz ponownie, aby ją uwzględnić.",
     "themesUnsorted": "Wpisy, których model nie przypisał: {count}. Nie ma ich w tabeli."
   },
+  "sources": {
+    "post": "wpis, runda {round}",
+    "quote": "wpis z cytatem, runda {round}",
+    "comment": "komentarz, runda {round}",
+    "interview": "wywiad po dyskusji",
+    "repliesTo": "Odpowiedź do: {name}",
+    "close": "Zamknij"
+  },
+  "groups": {
+    "label": "Pokaż odpowiedzi",
+    "everyone": "Wszyscy",
+    "stance": "Nastawienie na początku",
+    "type": "Rodzaj konta"
+  },
   "usage": {
     "title": "Zużycie modelu językowego",
     "text": "Tokeny podane przez dostawcę, razem z powtórzonymi próbami. Odczytanie dokumentu jest wspólne dla wszystkich dyskusji o nim.",
@@ -186,7 +214,8 @@
     "step_discussion": "Dyskusja",
     "step_report": "Raport",
     "step_questions": "Pytania po dyskusji",
-    "step_comparison": "Liczenie obiekcji"
+    "step_comparison": "Liczenie obiekcji",
+    "step_graph": "Dodawanie dyskusji do grafu"
   },
   "step3": {
     "title_starting": "Uruchamiam dyskusję",
@@ -219,7 +248,11 @@
     "kind_QUOTE_POST": "odpowiedź z cytatem",
     "kind_CREATE_COMMENT": "komentarz",
     "roundShort": "runda {round}",
-    "showMore": "Pokaż starsze"
+    "showMore": "Pokaż starsze",
+    "limitTitle": "Osiągnięto limit tokenów.",
+    "limitText": "Dyskusja zakończyła się po rundzie {current} z {total}. Możesz utworzyć raport albo kontynuować.",
+    "continue": "Kontynuuj od ostatniej pełnej rundy",
+    "continueWithoutLimit": "Kontynuuj bez limitu"
   },
   "step4": {
     "planning": "Układam plan raportu",
@@ -272,7 +305,15 @@
     "noAnswer": "Brak odpowiedzi.",
     "sendFailed": "Nie udało się uzyskać odpowiedzi: {error}",
     "finishText": "Dopóki możesz rozmawiać z postaciami, symulacja zajmuje pamięć serwera. Po jej zamknięciu raport i dyskusja zostają, ale rozmów z postaciami nie da się wznowić.",
-    "finish": "Zamknij symulację"
+    "finish": "Zamknij symulację",
+    "inviteText": "Możesz ich przywrócić razem ze wspomnieniami. Nie powstaną przy tym nowe wpisy.",
+    "invite": "Przywróć uczestników",
+    "inviting": "Przywracam…",
+    "premortem": "Zapytaj wszystkich: dlaczego to się nie udało?",
+    "premortemText": "Przygotowuje pytanie, które wydobywa zagrożenia, o których nikt sam nie wspomina. Sprawdź je poniżej i wyślij.",
+    "premortemQuestion": "Wyobraź sobie, że minął rok i ten plan się nie udał. Co z Twojej perspektywy było głównym powodem? Opisz jedno zdarzenie i powiedz, co sam(a) zrobiłeś(-aś).",
+    "groupAnswers": "Pogrupuj odpowiedzi według tematu i policz osoby (dodatkowe użycie modelu)",
+    "unsorted": "Odpowiedzi, których model nie przypisał: {count}."
   },
   "graph": {
     "panelTitle": "Graf powiązań",
