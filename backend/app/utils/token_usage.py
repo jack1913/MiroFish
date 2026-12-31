@@ -31,6 +31,11 @@ def count_tokens(folder: "str | os.PathLike[str]", step: str) -> Iterator[None]:
         _destination.reset(token)
 
 
+def current_step(default: str) -> str:
+    destination = _destination.get()
+    return destination[1] if destination else default
+
+
 def record(model: str, input_tokens: Optional[int], output_tokens: Optional[int]) -> None:
     """Count one call; None means that the provider did not report its use."""
     destination = _destination.get()
@@ -47,9 +52,13 @@ def record(model: str, input_tokens: Optional[int], output_tokens: Optional[int]
 
 
 def record_response(model: str, response: Any) -> None:
-    """Count one answer in the OpenAI format."""
+    """Count one answer in the format of OpenAI or Anthropic."""
     usage = getattr(response, "usage", None)
-    record(model, getattr(usage, "prompt_tokens", None), getattr(usage, "completion_tokens", None))
+    record(
+        model,
+        getattr(usage, "prompt_tokens", getattr(usage, "input_tokens", None)),
+        getattr(usage, "completion_tokens", getattr(usage, "output_tokens", None)),
+    )
 
 
 def read_usage(folder: "str | os.PathLike[str]") -> List[Dict[str, Any]]:

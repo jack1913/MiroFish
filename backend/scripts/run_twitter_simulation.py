@@ -365,6 +365,7 @@ class IPCHandler:
         
         print(f"\n收到IPC命令: {command_type}, id={command_id}")
         
+        token_log.step = args.get("step", "questions")
         if command_type == CommandType.INTERVIEW:
             await self.handle_interview(
                 command_id,
@@ -675,7 +676,6 @@ class TwitterSimulationRunner:
         
         # 是否进入等待命令模式
         if self.wait_for_commands:
-            token_log.step = "questions"
             print("\n" + "=" * 60)
             print("进入等待命令模式 - 环境保持运行")
             print("支持的命令: interview, batch_interview, close_env")

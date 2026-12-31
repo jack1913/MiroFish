@@ -313,6 +313,7 @@
     "variantName": "Nazwij tę wersję.",
     "variantPosts": "Każdy wpis otwierający musi mieć treść.",
     "askPeople": "Wybierz co najmniej jedną osobę, która brała udział.",
+    "simulationCrashed": "Program symulacji nieoczekiwanie zakończył pracę (kod {code}). {reason}",
     "themesNothingSaid": "Nikt się jeszcze nie wypowiedział. Najpierw przeprowadź dyskusję.",
     "projectInUse": "Trwa praca nad symulacją lub raportem tego projektu. Poczekaj, aż się skończy, i spróbuj ponownie.",
     "projectNotFound": "Nie znaleziono projektu: {id}",

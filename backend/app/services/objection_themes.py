@@ -14,10 +14,13 @@ from typing import Any, Dict, List, Optional
 
 from ..utils.llm_client import LLMClient
 from ..utils.locale import get_language_instruction, t
+from ..utils.logger import get_logger
 from ..utils.token_usage import count_tokens
 from .discussion_plan import find_versions, write_json
 from .report_evidence import ReportEvidence, Statement
 from .simulation_manager import SimulationManager
+
+logger = get_logger("mirofish.objection_themes")
 
 MAX_THEMES = 8
 MAX_STATEMENT_CHARS = 600
@@ -117,6 +120,7 @@ def _sort_batch(llm: LLMClient, labels: List[str], batch: List[Statement]) -> Li
 def _sort(llm: LLMClient, labels: List[str], statements: List[Statement]) -> Dict[int, List[int]]:
     """发言在列表中的位置 -> 主题；漏掉的发言会再问一次"""
     sorted_: Dict[int, List[int]] = {}
+    failure: Optional[Exception] = None
     for _ in range(2):
         left = [index for index in range(len(statements)) if index not in sorted_]
         batches = [left[start:start + BATCH_SIZE] for start in range(0, len(left), BATCH_SIZE)]
@@ -126,7 +130,15 @@ def _sort(llm: LLMClient, labels: List[str], statements: List[Statement]) -> Dic
                 for batch in batches
             ]
             for batch, answer in zip(batches, answers):
-                sorted_.update({i: themes for i, themes in zip(batch, answer.result()) if themes is not None})
+                try:
+                    themes_of = answer.result()
+                except Exception as error:  # 其余批次已经付费，不能因为这一批而丢弃
+                    logger.exception("归类一批发言失败")
+                    failure = error
+                    continue
+                sorted_.update({i: themes for i, themes in zip(batch, themes_of) if themes is not None})
+    if failure and not sorted_:
+        raise failure
     return sorted_
 
 

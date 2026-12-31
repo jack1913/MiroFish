@@ -726,16 +726,10 @@ class SimulationRunner:
                         error_message = str(monitor_error)
                     elif not manual_stop and exit_code != 0:
                         desired_status = RunnerStatus.FAILED
-                        main_log_path = os.path.join(sim_dir, "simulation.log")
-                        error_info = ""
-                        try:
-                            if os.path.exists(main_log_path):
-                                with open(main_log_path, 'r', encoding='utf-8') as f:
-                                    error_info = f.read()[-2000:]
-                        except Exception:
-                            pass
-                        error_message = (
-                            f"进程退出码: {exit_code}, 错误: {error_info}"
+                        # 完整的错误在 simulation.log 中，页面只显示原因
+                        logger.error(f"模拟进程异常退出: {simulation_id}, exit_code={exit_code}, 见 simulation.log")
+                        error_message = t(
+                            "api.simulationCrashed", code=exit_code, reason=cls._crash_reason(sim_dir)
                         )
 
                     cls._publish_final_status(
@@ -1498,6 +1492,16 @@ class SimulationRunner:
         result = sorted(agent_stats.values(), key=lambda x: x["total_actions"], reverse=True)
         
         return result
+    
+    @staticmethod
+    def _crash_reason(sim_dir: str) -> str:
+        """日志的最后一行：Python 在这里写出异常本身，前面是调用栈"""
+        path = os.path.join(sim_dir, "simulation.log")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().strip().splitlines()
+        return lines[-1].strip()[:500] if lines else ""
     
     @classmethod
     def cleanup_simulation_logs(cls, simulation_id: str) -> Dict[str, Any]:

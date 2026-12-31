@@ -18,6 +18,7 @@ from datetime import datetime
 from enum import Enum
 
 from ..utils.logger import get_logger
+from ..utils.token_usage import current_step
 
 logger = get_logger('mirofish.simulation_ipc')
 
@@ -209,6 +210,7 @@ class SimulationIPCClient:
             IPCResponse，result字段包含采访结果
         """
         args = {
+            "step": current_step("questions"),
             "agent_id": agent_id,
             "prompt": prompt
         }
@@ -241,7 +243,7 @@ class SimulationIPCClient:
         Returns:
             IPCResponse，result字段包含所有采访结果
         """
-        args = {"interviews": interviews}
+        args = {"interviews": interviews, "step": current_step("questions")}
         if platform:
             args["platform"] = platform
             

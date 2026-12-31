@@ -159,6 +159,8 @@ Tell the user how to run it: upload the file, or all parts together, in MiroFish
 Tell the user the limits before they pay for the runs:
 - Run each variant at least twice, better three times. For messages, a version with unchanged posts repeats the run with the same people; "Start over" deletes the previous discussion. If two runs of the same variant differ as much as the variants do, the comparison shows nothing.
 - Decide before the runs what would count as a difference, for example "the same objection in every run of A and in none of B". Compare which objections appear and who raises them, not how many.
+- After the runs, **Count the objections** on the comparison page sorts the posts of all versions by theme and shows how many people raised each one. A model does the sorting, so read the posts behind a number before using it.
+- **Language model use**, at the bottom of each page, shows the tokens of every step. A copy with the same people and rounds will use about as many again, so check it before planning several runs.
 
 ## Reading the result
 

@@ -10,9 +10,10 @@ import pytest
 from app import create_app
 from app.models.project import ProjectManager
 from app.services import oasis_profile_generator
+from app.services.simulation_ipc import SimulationIPCClient
 from app.services.simulation_manager import SimulationManager
 from app.utils import token_usage
-from app.utils.graph_store import GraphStore, _count_generic_client
+from app.utils.graph_store import GraphStore, _count_calls
 from app.utils.openai_chat_compat import create_chat_completion
 from graph_fakes import HashEmbedder, ScriptedLLM
 
@@ -79,7 +80,7 @@ def test_people_created_in_parallel_are_counted(tmp_path, monkeypatch):
 def test_the_graph_is_counted_although_it_works_in_its_own_thread(tmp_path):
     class Reporting(ScriptedLLM):
         async def generate_response(self, *args, **kwargs):
-            self.token_tracker.record("extract", 50, 5)
+            token_usage.record("scripted", 50, 5)
             return await super().generate_response(*args, **kwargs)
 
     store = GraphStore(tmp_path / "graphs", llm=(Reporting(), "scripted"), embedder=HashEmbedder())
@@ -96,17 +97,35 @@ def test_the_graph_is_counted_although_it_works_in_its_own_thread(tmp_path):
     assert row["calls"] >= 1 and row["input"] == 50 * row["calls"]
 
 
-def test_a_graph_model_without_its_own_counter_is_counted(tmp_path):
+@pytest.mark.parametrize("usage", [
+    SimpleNamespace(prompt_tokens=30, completion_tokens=3),  # OpenAI format
+    SimpleNamespace(input_tokens=30, output_tokens=3),       # Anthropic format
+])
+def test_every_answer_of_the_graph_model_is_counted_once(tmp_path, usage):
     async def create(**_):
-        return SimpleNamespace(usage=SimpleNamespace(prompt_tokens=30, completion_tokens=3))
+        return SimpleNamespace(usage=usage)
 
-    client = SimpleNamespace(client=SimpleNamespace(chat=SimpleNamespace(
-        completions=SimpleNamespace(create=create))))
-    _count_generic_client(client, "local")
+    endpoint = SimpleNamespace(create=create)
+    _count_calls(endpoint, "local")
     with token_usage.count_tokens(tmp_path, "document"):
-        asyncio.run(client.client.chat.completions.create(model="local"))
+        asyncio.run(endpoint.create(model="local"))
+        asyncio.run(endpoint.create(model="local"))
 
-    assert token_usage.read_usage(tmp_path)[0]["input"] == 30
+    [row] = token_usage.read_usage(tmp_path)
+    assert (row["calls"], row["input"], row["output"]) == (2, 60, 6)
+
+
+def test_an_interview_for_a_report_belongs_to_the_report(tmp_path, monkeypatch):
+    client = SimulationIPCClient(str(tmp_path))
+    sent = []
+    monkeypatch.setattr(client, "send_command", lambda command_type, args, timeout: sent.append(args["step"]))
+
+    with token_usage.count_tokens(tmp_path, "report"):
+        client.send_batch_interview([])
+    client.send_batch_interview([])
+    client.send_interview(0, "Why?")
+
+    assert sent == ["report", "questions", "questions"]
 
 
 def test_the_simulator_writes_what_the_app_reads(tmp_path, monkeypatch):
@@ -130,7 +149,7 @@ def test_the_simulator_writes_what_the_app_reads(tmp_path, monkeypatch):
 def test_every_script_logs_its_tokens(script):
     text = (SCRIPTS / script).read_text("utf-8")
 
-    assert "log_tokens(" in text and 'token_log.step = "questions"' in text
+    assert "log_tokens(" in text and 'token_log.step = args.get("step", "questions")' in text
 
 
 def test_a_simulation_shows_its_own_steps_and_the_document(tmp_path):

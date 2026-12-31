@@ -41,7 +41,6 @@ from graphiti_core.llm_client import (  # noqa: E402
 )
 from graphiti_core.llm_client.client import LLMClient as GraphLLMClient  # noqa: E402
 from graphiti_core.llm_client.config import LLMConfig  # noqa: E402
-from graphiti_core.llm_client.token_tracker import TokenUsageTracker  # noqa: E402
 from graphiti_core.nodes import EntityNode, EpisodeType  # noqa: E402
 from graphiti_core.prompts import extract_edges, extract_nodes  # noqa: E402
 from graphiti_core.prompts.models import ChatPrompt, Message  # noqa: E402
@@ -56,7 +55,7 @@ from .ontology import (  # noqa: E402
     normalize_ontology_attributes,
     normalize_ontology_source_targets,
 )
-from .token_usage import record, record_response  # noqa: E402
+from .token_usage import record_response  # noqa: E402
 
 logger = get_logger("mirofish.graph_store")
 
@@ -152,29 +151,20 @@ _PROMPT_OVERRIDES = LLMPromptOverrides(
 )
 
 
-class _TokenRecorder(TokenUsageTracker):
-    """Passes on what Graphiti counts, to the step the caller is working on."""
+def _count_calls(endpoint: Any, model: str) -> None:
+    """Record every answer of an API client.
 
-    def __init__(self, model: str) -> None:
-        super().__init__()
-        self._model = model
-
-    def record(self, prompt_name: str | None, input_tokens: int, output_tokens: int) -> None:
-        super().record(prompt_name, input_tokens, output_tokens)
-        record(self._model, input_tokens, output_tokens)
-
-
-def _count_generic_client(client: Any, model: str) -> None:
-    """Graphiti's client for OpenAI-compatible providers does not count its tokens."""
-    completions = client.client.chat.completions
-    create = completions.create
+    Graphiti's own counter misses calls whose answer it cannot use, and after a
+    repeated call it reports the earlier ones again.
+    """
+    create = endpoint.create
 
     async def create_and_count(**kwargs: Any) -> Any:
         response = await create(**kwargs)
         record_response(model, response)
         return response
 
-    completions.create = create_and_count
+    endpoint.create = create_and_count
 
 
 def _build_llm() -> tuple[GraphLLMClient, str]:
@@ -186,11 +176,10 @@ def _build_llm() -> tuple[GraphLLMClient, str]:
         from graphiti_core.llm_client.anthropic_client import AnthropicClient
 
         model = Config.GRAPH_LLM_MODEL_NAME or DEFAULT_CLAUDE_GRAPH_MODEL
+        api = AsyncAnthropic(api_key=Config.LLM_API_KEY, max_retries=LLM_MAX_RETRIES)
+        _count_calls(api.messages, model)
         client: GraphLLMClient = AnthropicClient(
-            LLMConfig(api_key=Config.LLM_API_KEY, model=model),
-            client=AsyncAnthropic(
-                api_key=Config.LLM_API_KEY, max_retries=LLM_MAX_RETRIES
-            ),
+            LLMConfig(api_key=Config.LLM_API_KEY, model=model), client=api
         )
         return client, model
 
@@ -204,7 +193,7 @@ def _build_llm() -> tuple[GraphLLMClient, str]:
             base_url=Config.LLM_BASE_URL,
         )
     )
-    _count_generic_client(generic_client, model)
+    _count_calls(generic_client.client.chat.completions, model)
     return generic_client, model
 
 
@@ -267,7 +256,6 @@ class GraphStore:
         self._ontology_dir = self._data_dir / "ontologies"
         self._ontology_dir.mkdir(parents=True, exist_ok=True)
         client, model = llm or _build_llm()
-        client.token_tracker = _TokenRecorder(model)
         self._runtime = LLMRuntime(
             model=LLMTransport(client, models=[model]).model(model),
             prompt_overrides=_PROMPT_OVERRIDES,

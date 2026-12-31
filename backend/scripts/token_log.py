@@ -3,7 +3,7 @@
 import json
 import os
 
-# "discussion" while the rounds run, "questions" once the accounts only answer.
+# "discussion" while the rounds run; afterwards each command names its own step.
 step = "discussion"
 
 

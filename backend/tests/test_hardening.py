@@ -8,6 +8,7 @@ from app import create_app
 from app.models.project import ProjectManager
 from app.services.report_agent import ReportManager
 from app.services.simulation_manager import SimulationManager
+from app.services.simulation_runner import SimulationRunner
 from app.utils.file_parser import FileParser
 
 SCRIPTS = Path(__file__).parents[1] / "scripts"
@@ -50,3 +51,12 @@ def test_a_failed_model_call_is_explained(monkeypatch):
 
     assert response.status_code == 500
     assert response.get_json() == {"success": False, "error": "the provider is overloaded"}
+
+
+def test_a_crashed_simulation_is_explained_by_its_last_line(tmp_path):
+    log = tmp_path / "simulation.log"
+    log.write_text('Traceback (most recent call last):\n  File "/app/run.py", line 3\nRuntimeError: no memory left\n\n')
+
+    assert SimulationRunner._crash_reason(str(tmp_path)) == "RuntimeError: no memory left"
+    log.write_text("")
+    assert SimulationRunner._crash_reason(str(tmp_path)) == ""

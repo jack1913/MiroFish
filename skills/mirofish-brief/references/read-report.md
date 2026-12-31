@@ -59,4 +59,6 @@ After those conversations, offer to rewrite the document: replace invented reaso
 
 ## Several runs
 
-With files from more than one run, make one table: objection, and in which runs it appeared and who raised it. Trust what repeats. A difference between two variants counts only if it is larger than the difference between two runs of the same variant.
+If the runs are versions of the same discussion in MiroFish, ask the user to press **Count the objections** on the comparison page and paste the table. The program counts people there, but a model sorted the posts: check two or three of them against their theme.
+
+Otherwise, with files from more than one run, make one table: objection, and in which runs it appeared and who raised it. Trust what repeats. A difference between two variants counts only if it is larger than the difference between two runs of the same variant.

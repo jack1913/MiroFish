@@ -313,6 +313,7 @@
     "variantName": "请为这个版本命名。",
     "variantPosts": "每条开场帖子都需要内容。",
     "askPeople": "请至少选择一位参加者。",
+    "simulationCrashed": "模拟程序意外退出（代码 {code}）。{reason}",
     "themesNothingSaid": "还没有人发言。请先进行讨论。",
     "projectInUse": "该项目的模拟或报告仍在处理中。请等待完成后重试。",
     "projectNotFound": "项目不存在: {id}",

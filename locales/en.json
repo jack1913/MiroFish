@@ -313,6 +313,7 @@
     "variantName": "Give this version a name.",
     "variantPosts": "Every opening post needs a text.",
     "askPeople": "Choose at least one person who took part.",
+    "simulationCrashed": "The simulation program stopped unexpectedly (code {code}). {reason}",
     "themesNothingSaid": "Nobody has said anything yet. Run the discussion first.",
     "projectInUse": "A simulation or report of this project is still being worked on. Wait until it finishes and try again.",
     "projectNotFound": "Project not found: {id}",

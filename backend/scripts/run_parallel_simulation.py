@@ -550,6 +550,7 @@ class ParallelIPCHandler:
     
     async def _run_command(self, command_id: str, command_type: str, args: Dict[str, Any]) -> bool:
         """执行一个命令；返回 False 表示应该退出"""
+        token_log.step = args.get("step", "questions")
         if command_type == CommandType.INTERVIEW:
             await self.handle_interview(
                 command_id,
@@ -1588,7 +1589,6 @@ async def main():
     
     # 是否进入等待命令模式
     if wait_for_commands:
-        token_log.step = "questions"
         log_manager.info("")
         log_manager.info("=" * 60)
         log_manager.info("进入等待命令模式 - 环境保持运行")

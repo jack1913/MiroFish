@@ -10,6 +10,7 @@ from app.api import simulation_bp
 from app.models.project import ProjectManager
 from app.services import discussion_plan, objection_themes
 from app.services.simulation_manager import SimulationManager
+from app.utils.llm_client import LLMResponseError
 
 NAMES = ["Anna Nowak", "Ewa Lis", "Piotr Maj"]
 PRICE, TRUST = {"label": "Too expensive"}, {"label": "Does not trust the seller"}
@@ -110,6 +111,31 @@ def test_statements_that_could_not_be_sorted_are_reported(versions, broken):
     result = objection_themes.count_themes(versions[0], Sorter(broken=broken))
 
     assert result["unsorted"] == 5
+
+
+def test_one_failed_batch_does_not_waste_the_others(versions, monkeypatch):
+    monkeypatch.setattr(objection_themes, "BATCH_SIZE", 2)
+
+    class Unreliable(Sorter):
+        def chat_json(self, messages, **options):
+            if "price is too high" in messages[-1]["content"] and self.prompts:
+                raise LLMResponseError("LLM returned invalid JSON")
+            return super().chat_json(messages, **options)
+
+    result = objection_themes.count_themes(versions[0], Unreliable())
+
+    assert 1 <= result["unsorted"] <= 2
+
+
+def test_a_count_in_which_every_batch_failed_is_an_error(versions):
+    class Broken(Sorter):
+        def chat_json(self, messages, **options):
+            if self.prompts:
+                raise ConnectionError("overloaded")
+            return super().chat_json(messages, **options)
+
+    with pytest.raises(ConnectionError):
+        objection_themes.count_themes(versions[0], Broken())
 
 
 def test_a_discussion_without_objections_has_no_themes(versions):
