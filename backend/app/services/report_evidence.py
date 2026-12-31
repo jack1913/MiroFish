@@ -18,7 +18,9 @@ MIN_QUOTE_CHARS_CJK = 10
 
 _CITATION = re.compile(r"\s*\[((?:P|I)\d+(?:\s*[,;、，]\s*(?:P|I)\d+)*)\]")
 _NUMBER = re.compile(r"[PI]\d+")
-_INLINE_QUOTE = re.compile(r"“([^“”\n]+)”|„([^„”\n]+)”|「([^「」\n]+)」|«([^«»\n]+)»|\"([^\"\n]+)\"")
+# Models often close „ with a straight mark; read alone, that mark would open a false quote.
+_INLINE_QUOTE = re.compile(
+    r"„([^„”“\n]+)[”“]|„([^„”“\"\n]+)\"|“([^“”\n]+)”|「([^「」\n]+)」|«([^«»\n]+)»|\"([^\"\n]+)\"")
 _PERCENTAGE = re.compile(r"\d+(?:[.,]\d+)?\s?%")
 _KINDS = {"CREATE_POST": "post", "QUOTE_POST": "quote", "CREATE_COMMENT": "comment"}
 _REACTIONS = {

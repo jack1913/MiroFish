@@ -20,6 +20,7 @@ from ..utils.logger import get_logger
 from ..utils.locale import t, get_locale, set_locale
 from ..utils.token_usage import count_tokens
 from ..utils.zep_lifecycle import (
+    get_graph_readers,
     graph_lifecycle_lock,
     register_graph_reader,
     unregister_graph_reader,

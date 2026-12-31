@@ -71,6 +71,11 @@ def get_language_instruction() -> str:
     return _languages.get(locale, _languages[DEFAULT_LOCALE])['llmInstruction']
 
 
+def get_language_name() -> str:
+    """The language's own name, for the place in a prompt that describes the output."""
+    return _languages[get_locale()]['label']
+
+
 def get_strict_language_instruction() -> str:
     """Language rule for prompts whose own text is Chinese.
 
@@ -82,7 +87,8 @@ def get_strict_language_instruction() -> str:
     if get_locale() == 'zh':
         return instruction
     return (
-        f"IMPORTANT: {instruction} Write all text in that language, including "
+        f"IMPORTANT: {instruction} The output language is "
+        f"{get_language_name()}. Write all text in that language, including "
         "titles and headings, even though these instructions, earlier messages or "
         "tool results are in another language. Translate what you quote from them. "
         "Keep names of people, places and organizations, JSON keys, and required "

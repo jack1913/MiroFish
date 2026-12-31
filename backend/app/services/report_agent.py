@@ -23,7 +23,7 @@ from functools import cached_property
 from ..config import Config
 from ..utils.llm_client import LLMClient
 from ..utils.logger import get_logger
-from ..utils.locale import get_locale, get_strict_language_instruction, set_locale, t
+from ..utils.locale import get_language_name, get_locale, get_strict_language_instruction, set_locale, t
 from ..utils.zep_lifecycle import get_graph_readers
 from .discussion_plan import poll_results, write_json
 from .report_evidence import ReportEvidence
@@ -36,6 +36,15 @@ from .zep_tools import (
 )
 
 logger = get_logger('mirofish.report_agent')
+
+
+def _is_unwanted_chinese(text: str) -> bool:
+    """报告不是中文时，标题中只应出现个别中文名称"""
+    if get_locale() == "zh":
+        return False
+    letters = [character for character in text if character.isalpha()]
+    chinese = sum("\u4e00" <= character <= "\u9fff" for character in letters)
+    return chinese > len(letters) / 4
 
 
 class ReportLogger:
@@ -623,7 +632,8 @@ SECTION_SYSTEM_PROMPT_TEMPLATE = """\
 3. 一个账号只代表一个人。不要把一个人写成"许多老板"或"独立从业者们"，写出姓名；
    只有多个账号分别说过，才能说"几个人"，并说明是谁。
 4. 多人对同一个采访问题给出相似回答，不算独立的一致意见。
-5. 数字只能来自统计、文档或发言。不要给出百分比、评分、概率，也不要推断市场中的比例或差异大小。
+5. 不要提到工具、搜索或你的工作过程；读者只关心讨论中发生了什么。
+6. 数字只能来自统计、文档或发言。不要给出百分比、评分、概率，也不要推断市场中的比例或差异大小。
 
 【引用规则】
 每条发言有编号，如 [P12]（帖子和评论）或 [I3]（采访）。引用单独成段，写出编号：
@@ -679,7 +689,8 @@ SECTION_USER_PROMPT_TEMPLATE = """\
 BASELINE_PROMPT = """\
 Read the document below. Without simulating anything, answer directly: how might the \
 people and groups in it react to this event, and what might they object to?
-List at most 6 points, one sentence each, naming who and why. Write only the list: \
+List at most 6 points, one sentence each, naming who and why. Write the list in this \
+language, whatever the language of the document: {language}. Write only the list: \
 no heading, introduction or closing remark.
 
 QUESTION
@@ -1149,6 +1160,7 @@ class ReportAgent:
         prompt = BASELINE_PROMPT.format(
             simulation_requirement=self.simulation_requirement,
             document=self.evidence.document[:MAX_BASELINE_DOCUMENT_CHARS],
+            language=get_language_name(),
         )
         return self.llm.chat(
             messages=[{"role": "user", "content": f"{prompt}\n\n{get_strict_language_instruction()}"}],
@@ -1225,16 +1237,24 @@ class ReportAgent:
         )
 
         try:
-            response = self.llm.chat_json(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {
-                        "role": "user",
-                        "content": f"{user_prompt}\n\n{get_strict_language_instruction()}",
-                    }
-                ],
-                temperature=0.3
-            )
+            # 提示词是中文，模型偶尔也用中文写标题
+            for _ in range(2):
+                response = self.llm.chat_json(
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {
+                            "role": "user",
+                            "content": f"{user_prompt}\n\n{get_strict_language_instruction()}",
+                        }
+                    ],
+                    temperature=0.3
+                )
+                headings = [response.get("title"), response.get("summary")]
+                headings += [section.get("title") for section in response.get("sections", [])]
+                if not _is_unwanted_chinese(" ".join(filter(None, headings))):
+                    break
+            else:
+                raise ValueError("The outline is not in the language of the report")
             
             if progress_callback:
                 progress_callback("planning", 80, t('progress.parsingOutline'))

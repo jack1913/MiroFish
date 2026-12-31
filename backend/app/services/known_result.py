@@ -10,7 +10,7 @@ import re
 from typing import Any, Dict, List, Optional
 
 from ..utils.llm_client import LLMClient
-from ..utils.locale import get_strict_language_instruction, t
+from ..utils.locale import get_language_name, get_strict_language_instruction, t
 from ..utils.token_usage import count_tokens
 from .discussion_plan import discussion_started_at, write_json
 from .objection_themes import find_themes, reactions, sort_texts
@@ -23,7 +23,8 @@ MAX_DOCUMENT_CHARS = 60000
 BASELINE_PROMPT = """\
 Read the document below. Without simulating anything, answer directly: which reactions and \
 objections will this event cause? List at most {count} points, one sentence each, the most \
-likely first. Write only the list: no heading, introduction or closing remark.
+likely first. Write the list in this language, whatever the language of the document: \
+{language}. Write only the list: no heading, introduction or closing remark.
 
 QUESTION
 {requirement}
@@ -66,6 +67,7 @@ def _clean(outcomes: Any) -> List[str]:
 def _baseline(llm: LLMClient, requirement: str, document: str, count: int) -> List[str]:
     answer = llm.chat(messages=[{"role": "user", "content": BASELINE_PROMPT.format(
         count=count, requirement=requirement, document=document[:MAX_DOCUMENT_CHARS],
+        language=get_language_name(),
     ) + f"\n\n{get_strict_language_instruction()}"}], temperature=0.3)
     points = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s+", "", line).strip() for line in answer.splitlines()]
     return [point for point in points if point][:count]

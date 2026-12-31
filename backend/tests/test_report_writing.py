@@ -11,7 +11,7 @@ from app.services.report_evidence import ReportEvidence
 from app.services.simulation_runner import AgentAction
 from app.services.simulation_manager import SimulationManager
 from app.services.zep_tools import ZepToolsService
-from app.utils.locale import t
+from app.utils.locale import get_strict_language_instruction, set_locale, t
 
 TOOL = '<tool_call>{"name": "quick_search", "parameters": {"query": "price"}}</tool_call>'
 DOCUMENT = "Kwitek raises its price to 49 zloty."
@@ -293,3 +293,46 @@ def test_people_who_were_left_out_are_not_interviewed(monkeypatch):
                           {"agent_id": 1, "entity_name": "Ewa Lis"}]})
 
     assert asked == [1]
+
+
+CHINESE = {"title": "Kwitek涨价至49兹罗提的讨论", "summary": "沙龙的反应", "sections": [{"title": "反对意见"}]}
+
+
+def test_a_plan_in_the_wrong_language_is_asked_for_again(monkeypatch, tmp_path):
+    agent, model = _agent(monkeypatch, tmp_path, CHINESE, OUTLINE)
+
+    assert agent.plan_outline().title == "Report"
+    assert len(model.requests) == 2
+
+
+def test_a_plan_that_stays_in_the_wrong_language_is_replaced(monkeypatch, tmp_path):
+    agent, _ = _agent(monkeypatch, tmp_path, CHINESE, CHINESE)
+
+    assert agent.plan_outline().title == t("report.defaultTitle")
+
+
+def test_a_chinese_name_in_a_title_is_not_a_wrong_language(monkeypatch, tmp_path):
+    named = {**OUTLINE, "title": "How salons in Radom reacted to 小红书"}
+    agent, model = _agent(monkeypatch, tmp_path, named)
+
+    assert agent.plan_outline().title == named["title"] and len(model.requests) == 1
+
+
+@pytest.mark.parametrize("text", [
+    '„49 zloty is a lot for me" [P1], a „pusty fotel” to argument. Dalej: „a lot for me" [P1].',
+    '„49 zloty is a lot for me“ [P1] und „a lot for me“ [P1].',
+    '„49 zloty is a lot for me” [P1] i "a lot for me" [P1].',
+])
+def test_polish_and_german_quotation_marks_stay_in_pairs(text):
+    evidence = _evidence()
+
+    assert evidence.check(text) == text
+    assert evidence.unsupported_quotes == 0
+
+
+def test_the_language_is_named_in_the_request():
+    set_locale("pl")
+    try:
+        assert "Polski" in get_strict_language_instruction()
+    finally:
+        set_locale("en")

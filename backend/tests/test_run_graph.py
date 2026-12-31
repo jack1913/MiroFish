@@ -11,6 +11,7 @@ from app.api import simulation as simulation_api
 from app.models.project import ProjectManager, ProjectStatus
 from app.services import simulation_manager as manager_module
 from app.services.report_agent import ReportManager
+from app.services.report_agent import Report, ReportManager, ReportStatus
 from app.services.simulation_manager import SimulationManager, SimulationStatus
 from app.services.simulation_runner import (
     RunnerStatus,
@@ -211,3 +212,32 @@ def test_a_discussion_whose_graph_write_failed_can_go_on(world, monkeypatch):
     assert status == 200, body
     assert stopped == [simulation_id]
     assert len(world.calls.copied) == 1  # the graph with the earlier posts is kept
+
+
+def test_a_failed_report_goes_on_under_its_own_number(world, monkeypatch, tmp_path):
+    monkeypatch.setattr(ReportManager, "REPORTS_DIR", str(tmp_path / "reports"))
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+    SimulationRunner._save_run_state(
+        SimulationRunState(simulation_id=simulation_id, runner_status=RunnerStatus.COMPLETED))
+    monkeypatch.setattr(report_api.threading, "Thread", lambda target, daemon: SimpleNamespace(start=lambda: None))
+    run_graph, report_id = world.calls.started[0], "report_0123456789ab"
+
+    def save(status):
+        ReportManager.save_report(Report(
+            report_id=report_id, simulation_id=simulation_id, graph_id=run_graph,
+            simulation_requirement="?", status=status))
+
+    def resume(simulation=simulation_id):
+        body, status = _post(report_api.generate_report, simulation_id=simulation, resume_report_id=report_id)
+        return status, body.get("data", {}).get("report_id")
+
+    assert resume()[0] == 404
+    save(ReportStatus.COMPLETED)
+    assert resume()[0] == 409
+    save(ReportStatus.GENERATING)  # the server stopped while writing it
+    try:
+        assert resume() == (200, report_id)
+        assert resume()[0] == 409  # a second click
+    finally:
+        unregister_graph_reader(run_graph, report_id)
