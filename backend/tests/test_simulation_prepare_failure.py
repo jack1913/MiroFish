@@ -100,3 +100,46 @@ def test_zero_entities_persists_failed_state_and_raises(tmp_path, monkeypatch):
     assert persisted["config_generated"] is False
     assert persisted["config_reasoning"] == ""
     assert "没有找到符合条件的实体" in persisted["error"]
+
+
+def test_asking_again_joins_the_preparation_that_is_running(tmp_path, monkeypatch):
+    """A reloaded page must not pay for the same people twice."""
+    import threading
+
+    from app.api import simulation as api
+    from app.models.project import Project, ProjectManager, ProjectStatus
+
+    monkeypatch.setattr(Config, "OASIS_SIMULATION_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(SimulationManager, "SIMULATION_DATA_DIR", str(tmp_path))
+    project = Project(
+        project_id="proj_1", name="P", status=ProjectStatus.GRAPH_COMPLETED, created_at="", updated_at="",
+        simulation_requirement="Question?")
+    monkeypatch.setattr(ProjectManager, "get_project", lambda project_id: project)
+    monkeypatch.setattr(ProjectManager, "get_extracted_text", lambda project_id: "text")
+
+    class Reader:
+        def filter_defined_entities(self, **kwargs):
+            return FilteredEntities(entities=[], entity_types={"Person"}, total_count=2, filtered_count=2)
+
+    monkeypatch.setattr(api, "ZepEntityReader", Reader)
+    release, started = threading.Event(), []
+
+    def prepare(self, simulation_id, **kwargs):
+        started.append(simulation_id)
+        release.wait(5)
+        return self.get_simulation(simulation_id)
+
+    monkeypatch.setattr(SimulationManager, "prepare_simulation", prepare)
+    SimulationManager()._save_simulation_state(
+        SimulationState(simulation_id="sim_twice", project_id="proj_1", graph_id="graph"))
+    client = create_app().test_client()
+
+    try:
+        first, second = [
+            client.post("/api/simulation/prepare", json={"simulation_id": "sim_twice"}).json["data"] for _ in range(2)]
+    finally:
+        release.set()
+
+    assert second["task_id"] == first["task_id"]
+    assert second["expected_entities_count"] == 2
+    assert started == ["sim_twice"]

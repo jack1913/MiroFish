@@ -523,6 +523,21 @@ def prepare_simulation():
                     "success": False,
                     "error": t('api.projectNotFound', id=state.project_id)
                 }), 404
+            # 页面重新加载时继续等待正在进行的准备，而不是再付费一次
+            running = _running_task(simulation_id, "simulation_prepare")
+            if running:
+                return jsonify({
+                    "success": True,
+                    "data": {
+                        "simulation_id": simulation_id,
+                        "task_id": running,
+                        "status": "preparing",
+                        "message": t('api.prepareStarted'),
+                        "already_prepared": False,
+                        "expected_entities_count": state.entities_count,
+                        "entity_types": state.entity_types
+                    }
+                })
             task_id = task_manager.create_task(
                 task_type="simulation_prepare",
                 metadata={
