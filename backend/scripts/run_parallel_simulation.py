@@ -173,6 +173,7 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+import token_log  # noqa: E402
 from oasis_fixes import apply_oasis_fixes, set_account_names  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
 from simulation_turns import TurnCounter, simulated_time  # noqa: E402
@@ -1188,7 +1189,7 @@ async def run_twitter_simulation(
     log_info("初始化...")
     
     # Twitter 使用通用 LLM 配置
-    model = create_model(config, use_boost=False)
+    model = token_log.log_tokens(create_model(config, use_boost=False), simulation_dir)
     
     # OASIS Twitter使用CSV格式
     profile_path = os.path.join(simulation_dir, "twitter_profiles.csv")
@@ -1350,7 +1351,7 @@ async def run_reddit_simulation(
     log_info("初始化...")
     
     # Reddit 使用加速 LLM 配置（如果有的话，否则回退到通用配置）
-    model = create_model(config, use_boost=True)
+    model = token_log.log_tokens(create_model(config, use_boost=True), simulation_dir)
     
     profile_path = os.path.join(simulation_dir, "reddit_profiles.json")
     if not os.path.exists(profile_path):
@@ -1587,6 +1588,7 @@ async def main():
     
     # 是否进入等待命令模式
     if wait_for_commands:
+        token_log.step = "questions"
         log_manager.info("")
         log_manager.info("=" * 60)
         log_manager.info("进入等待命令模式 - 环境保持运行")

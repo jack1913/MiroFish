@@ -41,6 +41,7 @@ from graphiti_core.llm_client import (  # noqa: E402
 )
 from graphiti_core.llm_client.client import LLMClient as GraphLLMClient  # noqa: E402
 from graphiti_core.llm_client.config import LLMConfig  # noqa: E402
+from graphiti_core.llm_client.token_tracker import TokenUsageTracker  # noqa: E402
 from graphiti_core.nodes import EntityNode, EpisodeType  # noqa: E402
 from graphiti_core.prompts import extract_edges, extract_nodes  # noqa: E402
 from graphiti_core.prompts.models import ChatPrompt, Message  # noqa: E402
@@ -55,6 +56,7 @@ from .ontology import (  # noqa: E402
     normalize_ontology_attributes,
     normalize_ontology_source_targets,
 )
+from .token_usage import record, record_response  # noqa: E402
 
 logger = get_logger("mirofish.graph_store")
 
@@ -150,6 +152,31 @@ _PROMPT_OVERRIDES = LLMPromptOverrides(
 )
 
 
+class _TokenRecorder(TokenUsageTracker):
+    """Passes on what Graphiti counts, to the step the caller is working on."""
+
+    def __init__(self, model: str) -> None:
+        super().__init__()
+        self._model = model
+
+    def record(self, prompt_name: str | None, input_tokens: int, output_tokens: int) -> None:
+        super().record(prompt_name, input_tokens, output_tokens)
+        record(self._model, input_tokens, output_tokens)
+
+
+def _count_generic_client(client: Any, model: str) -> None:
+    """Graphiti's client for OpenAI-compatible providers does not count its tokens."""
+    completions = client.client.chat.completions
+    create = completions.create
+
+    async def create_and_count(**kwargs: Any) -> Any:
+        response = await create(**kwargs)
+        record_response(model, response)
+        return response
+
+    completions.create = create_and_count
+
+
 def _build_llm() -> tuple[GraphLLMClient, str]:
     if not Config.LLM_API_KEY:
         raise ValueError("LLM_API_KEY 未配置")
@@ -170,16 +197,15 @@ def _build_llm() -> tuple[GraphLLMClient, str]:
     from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
 
     model = Config.GRAPH_LLM_MODEL_NAME or Config.LLM_MODEL_NAME
-    return (
-        OpenAIGenericClient(
-            LLMConfig(
-                api_key=Config.LLM_API_KEY,
-                model=model,
-                base_url=Config.LLM_BASE_URL,
-            )
-        ),
-        model,
+    generic_client = OpenAIGenericClient(
+        LLMConfig(
+            api_key=Config.LLM_API_KEY,
+            model=model,
+            base_url=Config.LLM_BASE_URL,
+        )
     )
+    _count_generic_client(generic_client, model)
+    return generic_client, model
 
 
 def _type_model(name: str, definition: dict[str, Any]) -> type[BaseModel]:
@@ -241,6 +267,7 @@ class GraphStore:
         self._ontology_dir = self._data_dir / "ontologies"
         self._ontology_dir.mkdir(parents=True, exist_ok=True)
         client, model = llm or _build_llm()
+        client.token_tracker = _TokenRecorder(model)
         self._runtime = LLMRuntime(
             model=LLMTransport(client, models=[model]).model(model),
             prompt_overrides=_PROMPT_OVERRIDES,

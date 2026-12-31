@@ -1,5 +1,6 @@
 import pytest
 
+from app.config import Config
 from app.models.project import ProjectManager
 from app.services.report_agent import ReportManager
 from app.services.simulation_manager import SimulationManager
@@ -14,3 +15,4 @@ def keep_real_data_apart(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(ReportManager, "REPORTS_DIR", str(folder / "reports"))
     monkeypatch.setattr(SimulationManager, "SIMULATION_DATA_DIR", str(folder / "simulations"))
     monkeypatch.setattr(SimulationRunner, "RUN_STATE_DIR", str(folder / "simulations"))
+    monkeypatch.setattr(Config, "OASIS_SIMULATION_DATA_DIR", str(folder / "simulations"))

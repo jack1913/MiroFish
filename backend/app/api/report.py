@@ -17,6 +17,7 @@ from ..models.project import ProjectManager, ProjectStatus
 from ..models.task import TaskManager, TaskStatus
 from ..utils.logger import get_logger
 from ..utils.locale import t, get_locale, set_locale
+from ..utils.token_usage import count_tokens
 from ..utils.zep_lifecycle import (
     graph_lifecycle_lock,
     register_graph_reader,
@@ -266,10 +267,11 @@ def generate_report():
                             message=f"[{stage}] {message}"
                         )
 
-                    report = agent.generate_report(
-                        progress_callback=progress_callback,
-                        report_id=report_id
-                    )
+                    with count_tokens(manager._get_simulation_dir(simulation_id), "report"):
+                        report = agent.generate_report(
+                            progress_callback=progress_callback,
+                            report_id=report_id
+                        )
                     ReportManager.save_report(report)
 
                     if report.status == ReportStatus.COMPLETED:
@@ -663,7 +665,8 @@ def chat_with_report_agent():
             simulation_requirement=simulation_requirement
         )
         
-        result = agent.chat(message=message, chat_history=chat_history)
+        with count_tokens(manager._get_simulation_dir(simulation_id), "questions"):
+            result = agent.chat(message=message, chat_history=chat_history)
         
         return jsonify({
             "success": True,

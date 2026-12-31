@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
 
+from .token_usage import record_response
+
 
 # Claude counts thinking toward max_tokens, so small caps can leave no room for
 # the answer.
@@ -28,6 +30,12 @@ def is_claude_model(model: Optional[str]) -> bool:
     if not model:
         return False
     return model.strip().lower().rsplit("/", 1)[-1].startswith("claude-")
+
+
+def _create_and_count(client: Any, kwargs: Dict[str, Any]) -> Any:
+    response = client.chat.completions.create(**kwargs)
+    record_response(kwargs["model"], response)
+    return response
 
 
 def create_chat_completion(
@@ -61,7 +69,7 @@ def create_chat_completion(
             kwargs["max_tokens"] = CLAUDE_DEFAULT_MAX_TOKENS
         else:
             kwargs["max_tokens"] = max(max_tokens, CLAUDE_MIN_MAX_TOKENS)
-        return client.chat.completions.create(**kwargs)
+        return _create_and_count(client, kwargs)
 
     if response_format is not None:
         kwargs["response_format"] = response_format
@@ -77,7 +85,7 @@ def create_chat_completion(
         else:
             kwargs["max_tokens"] = max_tokens
 
-    return client.chat.completions.create(**kwargs)
+    return _create_and_count(client, kwargs)
 
 
 def extract_chat_completion_text(response: Any) -> str:

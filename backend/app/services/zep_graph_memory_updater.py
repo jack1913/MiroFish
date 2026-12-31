@@ -3,6 +3,7 @@
 将模拟中的Agent活动动态更新到知识图谱中
 """
 
+import os
 import time
 import threading
 from typing import Dict, Any, List, Optional
@@ -10,6 +11,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from queue import Queue, Empty
 
+from ..config import Config
 from ..utils.graph_store import (
     GRAPH_INGESTION_STALL_TIMEOUT_SECONDS,
     get_graph_store,
@@ -21,6 +23,7 @@ from ..utils.locale import (
     get_locale,
     set_locale,
 )
+from ..utils.token_usage import count_tokens
 
 logger = get_logger('mirofish.zep_graph_memory_updater')
 
@@ -423,15 +426,18 @@ class ZepGraphMemoryUpdater:
             if deadline is not None and time.time() >= deadline:
                 raise _DrainDeadlineExceeded(processed_count)
             try:
-                self.store.add_texts(
-                    self.graph_id,
-                    [combined_text],
-                    source_description=f"MiroFish {platform} simulation activity",
-                    language_instruction=self.language_instruction,
-                    reference_time=self._parse_timestamp(
-                        payload_activities[-1].timestamp
-                    ),
-                )
+                with count_tokens(
+                    os.path.join(Config.OASIS_SIMULATION_DATA_DIR, self.simulation_id), "discussion"
+                ):
+                    self.store.add_texts(
+                        self.graph_id,
+                        [combined_text],
+                        source_description=f"MiroFish {platform} simulation activity",
+                        language_instruction=self.language_instruction,
+                        reference_time=self._parse_timestamp(
+                            payload_activities[-1].timestamp
+                        ),
+                    )
                 self._total_sent += 1
                 self._total_items_sent += len(payload_activities)
                 display_name = self._get_platform_display_name(platform)

@@ -130,6 +130,7 @@ except ImportError as e:
     print("请先安装: pip install oasis-ai camel-ai")
     sys.exit(1)
 
+import token_log  # noqa: E402
 from oasis_fixes import apply_oasis_fixes  # noqa: E402
 from recsys_batching import limit_recsys_batches  # noqa: E402
 from simulation_turns import simulated_time  # noqa: E402
@@ -573,7 +574,7 @@ class TwitterSimulationRunner:
         
         # 创建模型
         print("\n初始化LLM模型...")
-        model = self._create_model()
+        model = token_log.log_tokens(self._create_model(), self.simulation_dir)
         
         # 加载Agent图
         print("加载Agent Profile...")
@@ -674,6 +675,7 @@ class TwitterSimulationRunner:
         
         # 是否进入等待命令模式
         if self.wait_for_commands:
+            token_log.step = "questions"
             print("\n" + "=" * 60)
             print("进入等待命令模式 - 环境保持运行")
             print("支持的命令: interview, batch_interview, close_env")

@@ -17,6 +17,7 @@ from ..services.text_processor import TextProcessor
 from ..utils.file_parser import FileParser
 from ..utils.logger import get_logger
 from ..utils.locale import t, get_locale, set_locale
+from ..utils.token_usage import count_tokens
 from ..utils.graph_store import GraphNotFoundError
 from ..utils.zep_lifecycle import get_graph_readers, graph_lifecycle_lock
 from ..models.task import TaskManager, TaskStatus
@@ -407,11 +408,12 @@ def generate_ontology():
         # 生成本体
         logger.info("调用 LLM 生成本体定义...")
         generator = OntologyGenerator()
-        ontology = generator.generate(
-            document_texts=document_texts,
-            simulation_requirement=simulation_requirement,
-            additional_context=additional_context if additional_context else None
-        )
+        with count_tokens(ProjectManager._get_project_dir(project.project_id), "document"):
+            ontology = generator.generate(
+                document_texts=document_texts,
+                simulation_requirement=simulation_requirement,
+                additional_context=additional_context if additional_context else None
+            )
         
         # 保存本体到项目
         entity_count = len(ontology.get("entity_types", []))
@@ -709,7 +711,8 @@ def _build_graph_impl():
                         progress=15 + int(progress_ratio * 75)  # 15% - 90%
                     )
 
-                builder.add_chunks(graph_id, chunks, add_progress_callback)
+                with count_tokens(ProjectManager._get_project_dir(project_id), "document"):
+                    builder.add_chunks(graph_id, chunks, add_progress_callback)
                 
                 # 获取图谱数据
                 task_manager.update_task(

@@ -24,6 +24,7 @@ from ..services.simulation_runner import (
 from ..services.zep_graph_memory_updater import ZepGraphMemoryManager
 from ..utils.logger import get_logger
 from ..utils.locale import t, get_locale, set_locale, get_strict_language_instruction
+from ..utils.token_usage import count_tokens, read_usage
 from ..utils.zep_lifecycle import get_graph_readers, graph_lifecycle_lock
 from ..models.project import ProjectManager
 
@@ -609,15 +610,16 @@ def prepare_simulation():
                         progress_detail=progress_detail_data
                     )
                 
-                result_state = manager.prepare_simulation(
-                    simulation_id=simulation_id,
-                    simulation_requirement=simulation_requirement,
-                    document_text=document_text,
-                    defined_entity_types=entity_types_list,
-                    use_llm_for_profiles=use_llm_for_profiles,
-                    progress_callback=progress_callback,
-                    parallel_profile_count=parallel_profile_count
-                )
+                with count_tokens(manager._get_simulation_dir(simulation_id), "people"):
+                    result_state = manager.prepare_simulation(
+                        simulation_id=simulation_id,
+                        simulation_requirement=simulation_requirement,
+                        document_text=document_text,
+                        defined_entity_types=entity_types_list,
+                        use_llm_for_profiles=use_llm_for_profiles,
+                        progress_callback=progress_callback,
+                        parallel_profile_count=parallel_profile_count
+                    )
 
                 if result_state.status == SimulationStatus.FAILED:
                     task_manager.fail_task(
@@ -1877,6 +1879,20 @@ def compare_message_variants(simulation_id: str):
     return _plan_response(simulation_id, lambda: {
         "versions": discussion_plan.compare_versions(simulation_id)
     })
+
+
+@simulation_bp.route('/<simulation_id>/usage', methods=['GET'])
+def get_token_usage(simulation_id: str):
+    """每一步使用的 token；阅读文档的部分属于项目，由它的所有模拟共用"""
+    def usage():
+        folder = os.path.join(SimulationManager.SIMULATION_DATA_DIR, simulation_id)
+        # 先检查目录，因为读取状态会创建它
+        state = SimulationManager().get_simulation(simulation_id) if os.path.isdir(folder) else None
+        if state is None:
+            raise LookupError(simulation_id)
+        return {"steps": read_usage(ProjectManager._get_project_dir(state.project_id)) + read_usage(folder)}
+    
+    return _plan_response(simulation_id, usage)
 
 
 @simulation_bp.route('/<simulation_id>/ask', methods=['POST'])
