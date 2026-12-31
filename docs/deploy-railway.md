@@ -140,10 +140,9 @@ short downtime on every deploy.
 **Backups.** Service → volume → **Backups** → turn on a daily schedule. It is off by
 default for this kind of service.
 
-**Interrupted work.** A graph build or simulation cut off by a redeploy does not
-resume. Start it again; finished graphs and reports are not affected. Stop a running
-simulation before you redeploy: activities still waiting to be written to the graph
-when the draining time ends are lost.
+**Interrupted work.** A discussion cut off by a redeploy can go on: open it and choose
+**Continue from the last complete round**. A graph build has to be started again.
+Finished graphs, discussions and reports are not affected.
 
 **Error 524.** Cloudflare gives up on a request after 125 seconds. Graph builds,
 simulations and reports run in the background and are not affected. Reading the
