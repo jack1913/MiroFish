@@ -1543,6 +1543,8 @@ def start_simulation():
         plan = manager.get_simulation_config(simulation_id) or {}
         # 用户可以选择不把发言写入图谱：这是讨论中最贵的部分
         write_to_graph = enable_graph_memory_update and plan.get("add_to_graph", True)
+        if platform != 'parallel' and discussion_plan.needs_both_platforms(plan):
+            return jsonify({"success": False, "error": t('api.planNeedsBothPlatforms')}), 400
         
         # 智能处理状态：如果准备工作已完成，允许重新启动
         if state.status != SimulationStatus.READY:
@@ -1571,12 +1573,14 @@ def start_simulation():
                     )
                 )
                 if needs_finalization:
-                    if not force:
+                    # 讨论已经结束、只是图谱没有写完时，继续之前先补写，不必放弃讨论
+                    retry_graph_write = resume and run_state.runner_status == RunnerStatus.FAILED
+                    if not force and not retry_graph_write:
                         return jsonify({
                             "success": False,
                             "error": t('api.simRunningForceHint')
                         }), 400
-                    logger.info(f"强制模式：先完成旧模拟终止 {simulation_id}")
+                    logger.info(f"先完成旧模拟终止 {simulation_id}")
                     try:
                         stopped = SimulationRunner.stop_simulation(simulation_id)
                     except SimulationStopPending as error:
@@ -1723,6 +1727,13 @@ def start_simulation():
                     simulation_id,
                     graph_id,
                 )
+
+            elif state.run_graph_id and not resume:
+                # 副本中是上一次讨论的发言，新讨论的报告不能读取它
+                with graph_lifecycle_lock(state.graph_id):
+                    if get_graph_readers(state.run_graph_id):
+                        return jsonify({"success": False, "error": t('api.projectInUse')}), 409
+                    manager.delete_run_graph(state)
 
             # 在所有检查之后：被拒绝的请求不能取消上限
             if resume and data.get('ignore_limit'):

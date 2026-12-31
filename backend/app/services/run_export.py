@@ -32,14 +32,32 @@ def _cast(manager: SimulationManager, simulation_id: str) -> List[str]:
     return lines
 
 
-def _interviews(simulation_id: str, names: Dict[int, str]) -> List[str]:
+def _answers_before(manager: SimulationManager, simulation_id: str) -> Dict[tuple, str]:
+    """(agent_id, prompt) -> the answer given before the discussion"""
+    poll = (manager.get_simulation_config(simulation_id) or {}).get("poll")
+    path = os.path.join(manager.SIMULATION_DATA_DIR, simulation_id, "poll_before.json")
+    if not poll or not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        answers = json.load(f)
+    return {
+        (item["agent_id"], item["prompt"]): answers.get(str(item["agent_id"])) for item in poll["prompts"]
+    }
+
+
+def _interviews(simulation_id: str, names: Dict[int, str], before: Dict[tuple, str]) -> List[str]:
     # The same question is usually put to many people.
     answers: Dict[str, List[str]] = {}
     for entry in reversed(SimulationRunner.get_interview_history(simulation_id, limit=100000)):
         name = names.get(entry["agent_id"], f"Agent {entry['agent_id']}")
         response = entry["response"]
         text = response if isinstance(response, str) else json.dumps(response, ensure_ascii=False)
-        answers.setdefault(entry["prompt"], []).append(f"**{name}** ({entry['platform']}): {text}")
+        source = entry["platform"]
+        # The oldest answer comes first; a later one may have the same words.
+        key = (entry["agent_id"], entry["prompt"])
+        if key in before and before.pop(key) == response:
+            source += ", before the discussion"
+        answers.setdefault(entry["prompt"], []).append(f"**{name}** ({source}): {text}")
     return [
         f"### Question\n\n{prompt}\n\n" + "\n\n".join(replies) for prompt, replies in answers.items()
     ]
@@ -60,7 +78,8 @@ def export_run(simulation_id: str) -> str:
         "Same question before and after": json.dumps(poll, ensure_ascii=False, indent=2) if poll else "",
         "Report": report.markdown_content if report else "",
         "Posts and comments": evidence.read(limit=len(evidence.statements) or 1),
-        "Answers after the discussion": "\n\n".join(_interviews(simulation_id, evidence.names)),
+        "Answers after the discussion": "\n\n".join(_interviews(
+            simulation_id, evidence.names, _answers_before(manager, simulation_id))),
         "People": "\n\n".join(_cast(manager, simulation_id)),
         "Input document": evidence.document,
     }

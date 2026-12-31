@@ -331,6 +331,7 @@
     "premortem": "Zapytaj wszystkich: dlaczego to się nie udało?",
     "premortemText": "Przygotowuje pytanie, które wydobywa zagrożenia, o których nikt sam nie wspomina. Sprawdź je poniżej i wyślij.",
     "premortemQuestion": "Wyobraź sobie, że minął rok i ten plan się nie udał. Co z Twojej perspektywy było głównym powodem? Opisz jedno zdarzenie i powiedz, co sam(a) zrobiłeś(-aś).",
+    "groupingFailed": "Nie udało się pogrupować odpowiedzi: {error}",
     "groupAnswers": "Pogrupuj odpowiedzi według tematu i policz osoby (dodatkowe użycie modelu)",
     "unsorted": "Odpowiedzi, których model nie przypisał: {count}."
   },
@@ -369,6 +370,8 @@
     "planQuestionMissing": "Wpisz pytanie.",
     "planOptions": "Podaj od 2 do {max} różnych odpowiedzi do wyboru.",
     "planExcluded": "W dyskusji muszą wziąć udział co najmniej dwie osoby.",
+    "planNeedsBothPlatforms": "Te ustawienia działają tylko wtedy, gdy dyskusja toczy się na obu platformach: pominięte osoby, wydarzenia, pytanie przed i po oraz limit tokenów.",
+    "planFirstPosts": "Pierwsze wpisy publikuje: {names}. Co najmniej jeden z tych autorów musi wziąć udział, bo inaczej nie będzie o czym dyskutować.",
     "planEvent": "Każde zdarzenie wymaga treści, osoby biorącej udział i rundy od 1 do {rounds}.",
     "variantName": "Nazwij tę wersję.",
     "variantPosts": "Każdy wpis otwierający musi mieć treść.",

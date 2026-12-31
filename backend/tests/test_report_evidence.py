@@ -1,3 +1,5 @@
+import pytest
+
 from app.services.report_evidence import ReportEvidence
 from app.services.simulation_runner import AgentAction
 
@@ -185,3 +187,28 @@ def test_a_report_can_cite_an_interview_but_an_answer_in_the_chat_cannot():
     assert "[I1]" not in evidence.check("> [I1]", cite_interviews=False)
     assert evidence.sources()["I1"]["text"] == "I would leave in January."
     assert evidence.sources()["P2"]["replies_to"] == "Anna Nowak"
+
+
+@pytest.mark.parametrize("block", [
+    '> "Is 49 zloty a month worth it?" [P1]\n> "I rent one chair, and January is empty" [P2]',
+    '> "Is 49 zloty a month worth it?" [P1]\n>\n> "I rent one chair,\n> and January is empty" [P2]',
+    '> "Is 49 zloty a month worth it?" [P1]\n>\n> "I rent one chair, and January is empty"',
+    '> [P1] "Is 49 zloty a month worth it?"\n> [P2] "I rent one chair, and January is empty"',
+    "> [P1]\n> [P2]",
+])
+def test_two_quotes_in_one_block_are_both_kept(block):
+    evidence = _evidence()
+    text = evidence.check(block)
+
+    assert text.count("\n> — ") == 2 and evidence.checked_quotes == 2
+    assert "Is 49 zloty a month worth it?" in text and "January is empty" in text
+
+
+@pytest.mark.parametrize("block", [
+    '> "I rent one chair, and January is empty" [P2]\n> — Ewa Lis',
+    '> "I rent one chair, and January is empty"\n> — Ewa Lis [P2]',
+    '> "I rent one chair, and January is empty" [P2]\n> — Ewa Lis [P2]',
+    '> "I rent one chair, and January is empty" [P2] [P3]',
+])
+def test_one_quote_with_its_author_stays_one_quote(block):
+    assert _evidence().check(block).count("\n> — ") == 1

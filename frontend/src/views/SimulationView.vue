@@ -140,7 +140,9 @@ const loadSimulationData = async () => {
     const simRes = await getSimulation(currentSimulationId.value)
     if (simRes.success && simRes.data) {
       const simData = simRes.data
-      alreadyRun.value = ['running', 'stopping', 'paused', 'completed', 'stopped'].includes(simData.status)
+      // 失败的讨论也有可以继续的内容；人物准备失败时 config_generated 为 false
+      alreadyRun.value = ['running', 'stopping', 'paused', 'completed', 'stopped'].includes(simData.status) ||
+        (simData.status === 'failed' && simData.config_generated)
 
       // 获取 project 信息
       if (simData.project_id) {

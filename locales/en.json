@@ -331,6 +331,7 @@
     "premortem": "Ask everyone: why did this fail?",
     "premortemText": "Prepares a question that brings out risks people do not mention on their own. Check it below, then send it.",
     "premortemQuestion": "Imagine it is one year later and this plan has failed. From where you stand, what was the main reason? Name one thing that happened, and say what you did yourself.",
+    "groupingFailed": "The answers could not be grouped: {error}",
     "groupAnswers": "Group the answers by theme and count the people (uses the model once more)",
     "unsorted": "Answers that the model could not sort: {count}."
   },
@@ -369,6 +370,8 @@
     "planQuestionMissing": "Write the question.",
     "planOptions": "Give 2 to {max} different answers to choose from.",
     "planExcluded": "At least two people must take part.",
+    "planNeedsBothPlatforms": "These settings work only when the discussion runs on both platforms: people left out, events, the question before and after, and the token limit.",
+    "planFirstPosts": "The first posts are written by {names}. At least one of these authors must take part, or there is nothing to discuss.",
     "planEvent": "Every event needs a text, a person who takes part, and a round from 1 to {rounds}.",
     "variantName": "Give this version a name.",
     "variantPosts": "Every opening post needs a text.",

@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sqlite3
+from contextlib import closing
 from typing import Any, Dict, Optional
 
 from oasis.social_platform import recsys
@@ -54,12 +55,25 @@ def save(folder: str, platform: str, env, log_path: Optional[str], **progress) -
 
 
 def load(folder: str, platform: str, db_path: str) -> Optional[Dict[str, Any]]:
-    """Put the saved database back; None if the platform did not finish a round."""
+    """Put the saved database back; None if the platform did not finish a round.
+
+    Answers given after the last round are in the current database only, so they are
+    carried over.
+    """
     if not os.path.exists(_path(folder, platform)):
         return None
     with open(_path(folder, platform), encoding="utf-8") as f:
         saved = json.load(f)
+    interviews = []
+    if os.path.exists(db_path):
+        with closing(sqlite3.connect(db_path)) as current:
+            interviews = current.execute(
+                "SELECT user_id, created_at, action, info FROM trace WHERE action = 'interview'").fetchall()
     shutil.copyfile(os.path.join(folder, saved["database"]), db_path)
+    if interviews:
+        with closing(sqlite3.connect(db_path)) as restored, restored:
+            restored.executemany(
+                "INSERT OR IGNORE INTO trace (user_id, created_at, action, info) VALUES (?, ?, ?, ?)", interviews)
     return saved
 
 

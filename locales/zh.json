@@ -331,6 +331,7 @@
     "premortem": "问所有人：为什么失败了？",
     "premortemText": "准备一个能引出人们不会主动提及的风险的问题。请在下方检查后发送。",
     "premortemQuestion": "假设一年后这个计划失败了。从你的角度看，主要原因是什么？请说出一件发生的事，以及你自己做了什么。",
+    "groupingFailed": "无法将回答归类：{error}",
     "groupAnswers": "按主题归类回答并统计人数（会再次调用模型）",
     "unsorted": "模型未能归类的回答：{count} 条。"
   },
@@ -369,6 +370,8 @@
     "planQuestionMissing": "请填写问题。",
     "planOptions": "请提供 2 到 {max} 个不同的选项。",
     "planExcluded": "至少需要两个人参加。",
+    "planNeedsBothPlatforms": "以下设置只在两个平台同时讨论时有效：排除的人物、事件、讨论前后的问题和 token 上限。",
+    "planFirstPosts": "开场帖子由 {names} 发布。其中至少一人必须参加，否则没有可以讨论的内容。",
     "planEvent": "每个事件都需要内容、一位参加者，以及 1 到 {rounds} 之间的轮次。",
     "variantName": "请为这个版本命名。",
     "variantPosts": "每条开场帖子都需要内容。",

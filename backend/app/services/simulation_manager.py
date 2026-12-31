@@ -13,7 +13,7 @@ from datetime import datetime
 from enum import Enum
 
 from ..config import Config
-from ..utils.graph_store import get_graph_store
+from ..utils.graph_store import GraphNotFoundError, get_graph_store
 from ..utils.logger import get_logger
 from .zep_graph_memory_updater import GRAPH_SENT_FILE
 from .zep_entity_reader import ZepEntityReader, FilteredEntities
@@ -275,6 +275,15 @@ class SimulationManager:
         state.run_graph_id = run_graph_id
         self._save_simulation_state(state)
         return run_graph_id
+    
+    def delete_run_graph(self, state: SimulationState) -> None:
+        """删除上一次讨论的图谱副本；新的讨论不写入图谱时使用"""
+        try:
+            get_graph_store().delete_graph(state.run_graph_id)
+        except GraphNotFoundError:
+            logger.info("Graph already absent: %s", state.run_graph_id)
+        state.run_graph_id = None
+        self._save_simulation_state(state)
     
     def prepare_simulation(
         self,

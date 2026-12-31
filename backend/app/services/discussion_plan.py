@@ -13,9 +13,12 @@ import shutil
 from typing import Any, Dict, List, Optional
 
 from ..utils.locale import t
+from ..utils.logger import get_logger
 from ..utils.token_usage import count_tokens
 from .report_evidence import ReportEvidence
 from .simulation_manager import SimulationManager, SimulationState, SimulationStatus
+
+logger = get_logger("mirofish.discussion_plan")
 
 LETTERS = "ABCDEFG"
 MAX_OPTIONS = len(LETTERS) - 1  # 最后一个字母留给"不知道"
@@ -138,6 +141,11 @@ def save_plan(
     people = everyone - set(excluded)
     if not set(excluded) <= everyone or len(people) < 2:
         raise ValueError(t("api.planExcluded"))
+    authors = {post["poster_agent_id"] for post in config["event_config"].get("initial_posts", [])}
+    if authors and not authors & people:
+        # 被排除的账号不发帖；没有开场帖子就没有可以讨论的内容
+        raise ValueError(t("api.planFirstPosts", names=", ".join(
+            agent["entity_name"] for agent in agents if agent["agent_id"] in authors)))
     checked_events = _checked_events(events, people, config)
     if token_limit is not None and (type(token_limit) is not int or token_limit < 1):
         raise ValueError(t("api.planTokenLimit"))
@@ -165,6 +173,16 @@ def save_plan(
     config["add_to_graph"] = bool(add_to_graph)
     config["token_limit"] = token_limit
     write_json(_config_path(simulation_id), config)
+
+
+def needs_both_platforms(config: Dict[str, Any]) -> bool:
+    """单平台脚本不会执行这些设置"""
+    return bool(
+        config.get("poll")
+        or config.get("token_limit")
+        or config.get("event_config", {}).get("scheduled_events")
+        or any(agent.get("excluded") for agent in config.get("agent_configs", []))
+    )
 
 
 def remove_token_limit(simulation_id: str) -> None:
@@ -371,10 +389,14 @@ def ask_people(
             answer["choice"] = t("report.pollUnsure")
         elif answer["choice"] == UNCLEAR:
             answer["choice"] = None
-    themes = None
+    themes = themes_error = None
     if group_answers and not options:
         from .objection_themes import group_texts
         
         with count_tokens(os.path.dirname(_config_path(simulation_id)), "questions"):
-            themes = group_texts(question, {a["agent_id"]: a["text"] for a in answers if a["text"]})
-    return {"answers": answers, "counts": counts, "themes": themes}
+            try:
+                themes = group_texts(question, {a["agent_id"]: a["text"] for a in answers if a["text"]})
+            except Exception as error:  # 回答已经付费，不能因为归类失败而丢弃
+                logger.exception("归类回答失败")
+                themes_error = str(error)
+    return {"answers": answers, "counts": counts, "themes": themes, "themes_error": themes_error}

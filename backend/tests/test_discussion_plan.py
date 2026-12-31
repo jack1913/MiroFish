@@ -104,6 +104,17 @@ def test_a_plan_that_cannot_work_is_refused_and_changes_nothing(folder, changes)
     assert _config(folder) == before
 
 
+def test_the_only_author_of_first_posts_cannot_be_left_out(folder):
+    config = _config(folder)
+    config["event_config"]["initial_posts"].pop()  # only Anna is left
+    (folder / "simulation_config.json").write_text(json.dumps(config))
+
+    status, body = _save(folder, excluded=[0])
+
+    assert status == 400 and "Anna Nowak" in body["error"]
+    assert _config(folder) == config
+
+
 def test_a_running_discussion_keeps_its_plan(folder):
     SimulationRunner._run_states[folder.name] = SimulationRunState(
         simulation_id=folder.name, runner_status=RunnerStatus.RUNNING)
@@ -261,6 +272,40 @@ def test_an_open_question_is_not_counted(folder, monkeypatch):
 
     assert body["data"]["counts"] is None
     assert body["data"]["answers"][0]["text"] == "Hm."
+
+
+def test_answers_are_kept_when_they_cannot_be_grouped(folder, monkeypatch):
+    monkeypatch.setattr(SimulationRunner, "check_env_alive", classmethod(lambda *_: True))
+    monkeypatch.setattr(SimulationRunner, "interview_agents_batch", classmethod(
+        lambda _cls, **_kwargs: {"success": True, "result": {"results": {"reddit_0": {"response": "Hm."}}}}))
+
+    def fail(*_args, **_kwargs):
+        raise RuntimeError("no themes")
+
+    monkeypatch.setattr("app.services.objection_themes.group_texts", fail)
+    status, body = _call("post", f"/api/simulation/{folder.name}/ask",
+                         agent_ids=[0], question="Why?", group_answers=True)
+
+    assert status == 200
+    assert body["data"]["answers"][0]["text"] == "Hm."
+    assert (body["data"]["themes"], body["data"]["themes_error"]) == (None, "no themes")
+
+
+@pytest.mark.parametrize("changes", [
+    {"excluded": [2]}, {"poll": POLL}, {"token_limit": 1000},
+    {"events": [{"round": 1, "poster_agent_id": 0, "content": "x"}]},
+])
+def test_a_plan_is_not_ignored_by_a_run_on_one_platform(folder, monkeypatch, changes):
+    started = []
+    monkeypatch.setattr(SimulationRunner, "start_simulation", classmethod(
+        lambda _cls, **kwargs: started.append(kwargs["platform"]) or SimulationRunState(simulation_id=folder.name)))
+
+    assert _call("post", "/api/simulation/start", simulation_id=folder.name, platform="twitter")[0] == 200
+    _save(folder, **changes)
+    status, body = _call("post", "/api/simulation/start", simulation_id=folder.name, platform="twitter")
+
+    assert status == 400 and body["error"]
+    assert started == ["twitter"]
 
 
 # ----- report -----

@@ -168,3 +168,46 @@ def test_a_start_sees_a_graph_created_by_another_request(world, monkeypatch):
 
     assert _start(simulation_id)[1] == 409
     assert len(world.calls.copied) == 1
+
+
+def test_a_new_discussion_without_a_graph_does_not_keep_the_old_one(world, monkeypatch):
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+    old_graph = world.calls.started[0]
+    monkeypatch.setattr(manager_module, "get_graph_store", lambda: SimpleNamespace(
+        delete_graph=world.calls.deleted.append))
+
+    assert _post(simulation_api.start_simulation, simulation_id=simulation_id)[1] == 200
+
+    assert world.calls.deleted == [old_graph]
+    assert SimulationManager().get_simulation(simulation_id).run_graph_id is None
+
+
+def test_a_discussion_whose_graph_write_failed_can_go_on(world, monkeypatch):
+    simulation_id = _simulation(world)
+    _start(simulation_id)
+    manager = SimulationManager()
+    state = manager.get_simulation(simulation_id)
+    state.status = SimulationStatus.FAILED
+    manager._save_simulation_state(state)
+    SimulationRunner._save_run_state(
+        SimulationRunState(simulation_id=simulation_id, runner_status=RunnerStatus.FAILED))
+    pending = {simulation_id: object()}
+    monkeypatch.setattr(simulation_api.ZepGraphMemoryManager, "get_updater", pending.get)
+    stopped = []
+
+    def stop(_cls, stopped_id):
+        stopped.append(stopped_id)
+        pending.clear()
+        state = SimulationRunState(simulation_id=stopped_id, runner_status=RunnerStatus.STOPPED)
+        SimulationRunner._save_run_state(state)
+        return state
+
+    monkeypatch.setattr(SimulationRunner, "stop_simulation", classmethod(stop))
+
+    body, status = _post(simulation_api.start_simulation, simulation_id=simulation_id,
+                         enable_graph_memory_update=True, resume=True)
+
+    assert status == 200, body
+    assert stopped == [simulation_id]
+    assert len(world.calls.copied) == 1  # the graph with the earlier posts is kept

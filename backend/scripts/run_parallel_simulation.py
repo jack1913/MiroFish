@@ -1231,9 +1231,9 @@ async def run_twitter_simulation(
             agent_names[agent_id] = getattr(agent, 'name', f'Agent_{agent_id}')
     
     db_path = os.path.join(simulation_dir, "twitter_simulation.db")
-    if os.path.exists(db_path):
-        os.remove(db_path)
     saved = checkpoint.load(simulation_dir, "twitter", db_path) if resume else None
+    if not saved and os.path.exists(db_path):
+        os.remove(db_path)
     
     result.env = oasis.make(
         agent_graph=result.agent_graph,
@@ -1418,9 +1418,9 @@ async def run_reddit_simulation(
             agent_names[agent_id] = getattr(agent, 'name', f'Agent_{agent_id}')
     
     db_path = os.path.join(simulation_dir, "reddit_simulation.db")
-    if os.path.exists(db_path):
-        os.remove(db_path)
     saved = checkpoint.load(simulation_dir, "reddit", db_path) if resume else None
+    if not saved and os.path.exists(db_path):
+        os.remove(db_path)
     
     result.env = oasis.make(
         agent_graph=result.agent_graph,

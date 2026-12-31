@@ -35,6 +35,39 @@ def _is_cjk(text: str) -> bool:
     return bool(re.search(r"[\u3400-\u9fff]", text))
 
 
+def _is_passage(text: str) -> bool:
+    """Whether text in quotation marks is long enough to be somebody's words."""
+    return len(text) >= (MIN_QUOTE_CHARS_CJK if _is_cjk(text) else MIN_QUOTE_CHARS)
+
+
+def _split_quotes(content: str) -> List[str]:
+    """Writers put several quotes into one block; each needs its own source."""
+    citations = list(_CITATION.finditer(content))
+    # The number stands before the quote or after it.
+    number_first = bool(citations) and not content[:citations[0].start()].strip() \
+        and bool(_INLINE_QUOTE.search(content))
+    cuts = [match.start() if number_first else match.end() for match in citations]
+    quotes: List[str] = []
+    for start, end in zip([0, *cuts], [*cuts, len(content)]):
+        piece = content[start:end].strip()
+        if not piece:
+            continue
+        marked = _INLINE_QUOTE.search(piece)
+        numbers = set(_NUMBER.findall(" ".join(_CITATION.findall(piece))))
+        if not quotes:
+            quotes.append(piece)
+            continue
+        new_number = numbers - set(_NUMBER.findall(" ".join(_CITATION.findall(quotes[-1]))))
+        has_text = bool(_CITATION.sub("", piece).strip())
+        only_number_before = not _CITATION.sub("", quotes[-1]).strip()
+        if new_number and (has_text or only_number_before) \
+                or marked and _is_passage(next(filter(None, marked.groups()))):
+            quotes.append(piece)
+        else:  # the author's name, or a second number for the same quote
+            quotes[-1] += f" {piece}"
+    return quotes or [content]
+
+
 @dataclass
 class Statement:
     number: str
@@ -217,9 +250,11 @@ class ReportEvidence:
                 while end < len(lines) and lines[end].lstrip().startswith(">") == quoted:
                     end += 1
                 part = lines[index:end]
-                paragraphs.append(
-                    self._check_blockquote(" ".join(line.lstrip()[1:].strip() for line in part))
-                    if quoted else self._check_prose("\n".join(part)))
+                if quoted:
+                    content = " ".join(line.lstrip()[1:].strip() for line in part)
+                    paragraphs.extend(self._check_blockquote(quote) for quote in _split_quotes(content))
+                else:
+                    paragraphs.append(self._check_prose("\n".join(part)))
                 index = end
         result = "\n\n".join(part for part in paragraphs if part)
         self._check_figures(result)
@@ -257,8 +292,7 @@ class ReportEvidence:
     def _check_prose(self, text: str) -> str:
         def check(match: re.Match) -> str:
             passage = next(filter(None, match.groups()))
-            limit = MIN_QUOTE_CHARS_CJK if _is_cjk(passage) else MIN_QUOTE_CHARS
-            if len(passage) < limit:
+            if not _is_passage(passage):
                 return match.group(0)
             self.checked_quotes += 1
             if self._find(passage) or self._document_statement.contains(passage):

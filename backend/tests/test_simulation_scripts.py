@@ -461,6 +461,19 @@ def test_people_are_invited_back_without_new_rounds_or_answers(simulation, tmp_p
     assert "My own answer" in (tmp_path / "poll_after.json").read_text()
 
 
+def test_earlier_answers_are_kept_when_people_are_invited_back(simulation, tmp_path):
+    simulation(poll=POLL)
+
+    def answers():
+        with sqlite3.connect(tmp_path / "reddit_simulation.db") as database:
+            return database.execute("SELECT count(*) FROM trace WHERE action = 'interview'").fetchone()
+
+    assert answers() == (2,)  # before and after
+    simulation(resume=True, no_rounds=True)
+
+    assert answers() == (2,)
+
+
 def test_everyone_is_asked_again_after_more_rounds(simulation, tmp_path):
     simulation(poll=POLL)
     (tmp_path / "poll_after.json").write_text('{"0": "Halfway"}')

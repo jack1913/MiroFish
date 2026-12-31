@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pytest
 from flask import Flask
@@ -74,3 +75,20 @@ def test_the_file_holds_the_counted_answers(simulation_id, monkeypatch):
     text = _get(f"/api/simulation/{simulation_id}/export").get_data(as_text=True)
 
     assert "# PART: Same question before and after" in text and "Would you pay 49?" in text
+
+
+def test_an_answer_from_before_the_discussion_is_marked(simulation_id, monkeypatch):
+    folder = Path(SimulationManager.SIMULATION_DATA_DIR) / simulation_id
+    config = json.loads((folder / "simulation_config.json").read_text())
+    config["poll"] = {"platform": "reddit", "question": "Pay?", "options": ["Yes", "No"],
+                      "prompts": [{"agent_id": 0, "prompt": "Pay? A) Yes B) No"}]}
+    (folder / "simulation_config.json").write_text(json.dumps(config))
+    (folder / "poll_before.json").write_text('{"0": "A) Fine."}')
+    monkeypatch.setattr(SimulationRunner, "get_interview_history", classmethod(lambda _cls, _id, limit: [
+        {"agent_id": 0, "platform": "reddit", "prompt": "Pay? A) Yes B) No", "response": "B) Too much."},
+        {"agent_id": 0, "platform": "reddit", "prompt": "Pay? A) Yes B) No", "response": "A) Fine."}]))
+
+    text = _get(f"/api/simulation/{simulation_id}/export").get_data(as_text=True)
+
+    assert "**Anna Nowak** (reddit, before the discussion): A) Fine." in text
+    assert "**Anna Nowak** (reddit): B) Too much." in text

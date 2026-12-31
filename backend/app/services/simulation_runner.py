@@ -1695,6 +1695,7 @@ class SimulationRunner:
             "env_status.json",        # 环境状态文件
             "poll_before.json",       # 讨论前后同一问题的回答
             "poll_after.json",
+            "known_result.json",      # 与已知结果的比较，引用旧的发言
             GRAPH_SENT_FILE,          # 已写入图谱的活动
             *(os.path.basename(path) for path in glob.glob(os.path.join(sim_dir, "checkpoint_*"))),
         ]

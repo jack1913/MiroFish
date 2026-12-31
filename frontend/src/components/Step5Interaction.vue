@@ -293,6 +293,7 @@ const runSurvey = async () => {
     options.value = lines
     unsure.value = t('report.pollUnsure')
     themes.value = data.themes
+    if (data.themes_error) surveyError.value = t('step5.groupingFailed', { error: data.themes_error })
     answerGroup.value = ''
     const byId = new Map(people.value.map(person => [person.id, person]))
     answers.value = data.answers.map(answer => {

@@ -4,7 +4,9 @@ import json
 import os
 import subprocess
 import sys
+import time
 
+import psutil
 import pytest
 
 from app.services import simulation_runner
@@ -56,6 +58,10 @@ def survivor():
     """A simulator that outlived the server which started it."""
     process = subprocess.Popen(
         [sys.executable, "-c", "import time; time.sleep(60)", "sim_1"], start_new_session=True)
+    # The kernel publishes the command line shortly after Popen returns.
+    deadline = time.monotonic() + 5
+    while not psutil.Process(process.pid).cmdline() and time.monotonic() < deadline:
+        time.sleep(0.01)
     yield process
     process.kill()
     process.wait()
@@ -181,8 +187,10 @@ def test_there_must_be_a_finished_round(folder):
         SimulationRunner.start_simulation("sim_1", resume=True)
 
 
-def test_starting_over_deletes_the_checkpoints(folder):
+def test_starting_over_deletes_the_checkpoints_and_the_check_of_the_old_discussion(folder):
     (folder / "checkpoint_reddit_1.db").write_text("")
+    (folder / "known_result.json").write_text("{}")
     SimulationRunner.cleanup_simulation_logs("sim_1")
 
     assert not list(folder.glob("checkpoint_*"))
+    assert not (folder / "known_result.json").exists()
